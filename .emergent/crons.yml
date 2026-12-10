@@ -1,0 +1,8 @@
+crons:
+  - name: mission-reminders
+    description: "Creates radar alerts for missions due within the next 24 hours"
+    cron: "0 * * * *"
+    endpoint: "{{BASE_URL}}/api/cron/reminders"
+    method: POST
+    enabled: true
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.

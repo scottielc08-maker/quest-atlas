@@ -19,6 +19,10 @@ logger = logging.getLogger(__name__)
 # One entry per collection: every field a route filters, sorts, or dedupes on. Applied by ensure_indexes() at startup.
 INDEXES: dict[str, list[IndexModel]] = {
     "status_checks": [IndexModel([("timestamp", DESCENDING)], name="timestamp_desc")],
+    "categories": [IndexModel([("id", ASCENDING)], name="category_id", unique=True), IndexModel([("user_id", ASCENDING), ("name", ASCENDING)], name="category_user_name", unique=True)],
+    "missions": [IndexModel([("id", ASCENDING)], name="mission_id", unique=True), IndexModel([("user_id", ASCENDING), ("due_date", ASCENDING)], name="mission_user_due")],
+    "notifications": [IndexModel([("id", ASCENDING)], name="notification_id", unique=True), IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)], name="notification_user_created")],
+    "cron_runs": [IndexModel([("id", ASCENDING)], name="cron_run_id", unique=True)],
 }
 
 

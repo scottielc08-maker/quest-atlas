@@ -1,0 +1,186 @@
+{
+  "project_title": "ViceQuest - GTA VI Style Missions & Area HUD",
+  "theme": "Dark Cinematic Vice City HUD (Obsidian base, Vice sunset pink/amber neon glow, tactical map view)",
+  "design_archetype": "THE PERFORMANCE PRO x LUXURY RETRO-FUTURISM",
+  "concept_blend": [
+    "GTA VI Vice City next-gen pause/quest HUD with sleek status rails and radar GPS coordinates",
+    "Tactical cartography & simplified vector area radar with interactive mission blips and waypoint tethering",
+    "High-impact editorial typography with condensed bold headers, neon pill tags, and OCR/scanner HUD detail"
+  ],
+  "typography": {
+    "heading_font": "Outfit, Manrope, sans-serif",
+    "body_font": "DM Sans, Geist Variable, sans-serif",
+    "mono_font": "JetBrains Mono, IBM Plex Mono, monospace",
+    "font_sources": [
+      "@fontsource-variable/outfit",
+      "@fontsource-variable/dm-sans",
+      "@fontsource-variable/jetbrains-mono"
+    ],
+    "scale": {
+      "h1": "text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight uppercase leading-none",
+      "h2": "text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight uppercase",
+      "h3": "text-xl sm:text-2xl font-bold tracking-normal",
+      "h4": "text-lg sm:text-xl font-semibold",
+      "body": "text-sm sm:text-base leading-relaxed text-zinc-300",
+      "micro_hud": "text-xs font-mono uppercase tracking-[0.2em] text-pink-400"
+    }
+  },
+  "colors": {
+    "background_deep": "#08070d",
+    "background_card": "#110e1a",
+    "background_overlay": "#181325cc",
+    "border_subtle": "#2c223f",
+    "border_highlight": "#f43f5e33",
+    "accents": {
+      "vice_pink": "#ff2a85",
+      "vice_sunset_orange": "#ff7a00",
+      "sunset_gold": "#ffb703",
+      "cyan_gps": "#00f0ff",
+      "wanted_red": "#e11d48",
+      "success_green": "#10b981"
+    },
+    "priority_colors": {
+      "critical": { "bg": "bg-rose-500/20", "text": "text-rose-400", "border": "border-rose-500/50", "badge": "CRITICAL / HEIST" },
+      "high": { "bg": "bg-amber-500/20", "text": "text-amber-400", "border": "border-amber-500/50", "badge": "HIGH PRIORITY" },
+      "medium": { "bg": "bg-pink-500/20", "text": "text-pink-400", "border": "border-pink-500/50", "badge": "STANDARD" },
+      "low": { "bg": "bg-cyan-500/20", "text": "text-cyan-400", "border": "border-cyan-500/50", "badge": "OPPORTUNITY" }
+    }
+  },
+  "visual_enhancers": {
+    "grid_scanlines": "repeating-linear-gradient(0deg, rgba(255,42,133,0.03) 0px, rgba(255,42,133,0.03) 1px, transparent 1px, transparent 4px)",
+    "hud_corner_bracket": "border border-zinc-700/60 relative before:content-[''] before:absolute before:top-0 before:left-0 before:w-2 before:h-2 before:border-t-2 before:border-l-2 before:border-pink-500",
+    "glow_effect": "shadow-[0_0_24px_rgba(255,42,133,0.22)]",
+    "tether_line": "dashed 1.5px rgba(0,240,255,0.6)",
+    "glass_panel": "backdrop-blur-xl bg-[#0c0915]/85 border border-[#3b2b52]/80"
+  },
+  "layout_structure": {
+    "header": {
+      "style": "sticky top-0 z-50 backdrop-blur-2xl bg-[#08070d]/90 border-b border-[#2d2242] px-6 py-4 flex items-center justify-between",
+      "elements": [
+        "Brand Logo: VICEQUEST with glowing sunset gradient mark & GTA-inspired coordinates HUD (25.7617° N, 80.1918° W - LEONIDA DISTRICT)",
+        "Top Category Switcher pills (User-created sections + 'All Intel' toggle)",
+        "Action toolbar: '+ New Mission', 'Poster OCR Scanner', 'Map Mode (Stylized Radar vs Satellite/Street)', 'Sound FX toggle', 'Notification Radar'",
+        "User Profile indicator: Auth status / Login Dialog modal trigger with user callsign"
+      ]
+    },
+    "main_grid": {
+      "type": "2-column split viewport: Mission Log deck on left (45%) and Interactive Area Map / Mission Intel canvas on right (55%) with full mobile responsiveness switching to tabbed or stacked layout",
+      "left_deck": {
+        "title": "ACTIVE OPS & OBJECTIVES",
+        "search_and_filter": "Quick search, Category manager (+ Create Section modal), Priority & Status toggles (Active, Pending, Completed)",
+        "mission_card": "Compact cinematic card with category neon badge, priority rank, custom due countdown tag, mini GPS pin coordinate, and quick actions (Check complete, Pin Waypoint, Edit, Delete)"
+      },
+      "right_canvas": {
+        "title": "LEONIDA SECTOR RADAR & INTEL VIEW",
+        "default_mode": "Stylized interactive vector map with high-contrast roads, water bodies, grid coords, pulsing mission waypoint blips, route tethers to selected mission, and interactive pan/zoom",
+        "real_map_toggle": "OpenStreetMap / Leaflet satellite/terrain view toggle with custom dark mode tiles for real-world addresses",
+        "selected_mission_hud": "Expansive mission detail HUD overlay showing title, full briefing/description, location details, extraction metadata, time-left countdown alarm, and completion status"
+      }
+    }
+  },
+  "image_urls": {
+    "hero_atmosphere": [
+      {
+        "url": "https://images.unsplash.com/photo-1603676671615-12e7cc7d9cad?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTN8MHwxfHNlYXJjaHwxfHxtaWFtaSUyMHZpY2UlMjBuZW9uJTIwc3Vuc2V0fGVufDB8fHx8MTc5NjkwMDg3M3ww&ixlib=rb-4.1.0&q=85",
+        "description": "Vice city sunset silhouette with palm tree and retro neon sign glow",
+        "category": "Atmospheric Background & Header Glow"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1498036882173-b41c28a8ba34?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjV8MHwxfHNlYXJjaHwxfHxhZXJpYWwlMjBjaXR5JTIwbmlnaHQlMjBsaWdodHN8ZW58MHx8fHwxNzk2OTAwODczfDA&ixlib=rb-4.1.0&q=85",
+        "description": "Aerial city night lights with neon traffic arteries",
+        "category": "Sector Map Ambient & Radar Backdrop"
+      }
+    ],
+    "sample_poster_flyers": [
+      {
+        "url": "https://images.unsplash.com/photo-1771775605346-10324741dd75?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NzV8MHwxfHNlYXJjaHwxfHxuZW9uJTIwcGFydHklMjBmbHllciUyMHBvc3RlcnxlbnwwfHx8fDE3OTY5MDA4ODB8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Neon sign party poster - 'Get The Party Started' flyer for OCR demo",
+        "category": "Event Poster Scanner Demo"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1636930245053-a5503c411cd8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NzV8MHwxfHNlYXJjaHwyfHxuZW9uJTIwcGFydHklMjBmbHllciUyMHBvc3RlcnxlbnwwfHx8fDE3OTY5MDA4ODB8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Underground warehouse DJ electronic music flyer event",
+        "category": "Event Poster Scanner Demo"
+      }
+    ]
+  },
+  "key_features_and_components": {
+    "mission_crud_and_sections": {
+      "description": "Full CRUD for personal missions. Users can create, edit, delete, complete, and filter missions. User-created sections only (e.g. Heists, Vice Errands, Syndicate, Nightlife, Personal Fitness).",
+      "fields": ["title", "description", "category", "location", "coordinates", "priority", "status", "due_date", "poster_image"]
+    },
+    "stylized_map_engine": {
+      "description": "Interactive vector canvas showing stylized GTA 6 dark-radar grid with glowing coastlines, highway arteries, mission blips with radar pulsing waves, distance calculation, waypoint selection, and click-to-place location marker.",
+      "toggle_real_map": "Instant switch to OpenStreetMap Leaflet dark tilemap centered on the user's location with synced custom map pins."
+    },
+    "poster_ai_ocr_scanner": {
+      "description": "Event poster scanner modal allowing upload of event flyers or poster photos (or 1-click sample presets). Automatically parses Title, Date/Time, Venue Location, Event Category, and auto-populates the new mission form with animated scanning laser HUD effect."
+    },
+    "due_date_alarms_and_notifications": {
+      "description": "Simulated mission timekeeper that triggers warning sound effect and tactical HUD notification drawer when mission deadlines approach (< 24h, < 1h, or overdue), with countdown clocks."
+    },
+    "auth_and_persistence": {
+      "description": "FastAPI backend persistence with JWT/Bearer token authentication, user registration/login, category management, mission storage in SQLite/PostgreSQL, plus local cache fallback for instant offline exploration."
+    }
+  },
+  "required_data_testids": [
+    "app-header",
+    "logo-brand-mark",
+    "category-tab-all",
+    "category-tab-item",
+    "btn-create-category",
+    "input-new-category-name",
+    "btn-submit-category",
+    "btn-open-create-mission",
+    "btn-open-poster-scanner",
+    "btn-toggle-map-mode",
+    "input-search-missions",
+    "select-filter-priority",
+    "select-filter-status",
+    "mission-card-item",
+    "mission-card-title",
+    "mission-card-category-badge",
+    "mission-card-priority-badge",
+    "mission-card-countdown",
+    "mission-card-complete-checkbox",
+    "mission-card-set-waypoint",
+    "mission-card-edit-button",
+    "mission-card-delete-button",
+    "map-container-stylized",
+    "map-container-real",
+    "map-marker-blip",
+    "mission-detail-hud-panel",
+    "mission-detail-title",
+    "mission-detail-briefing",
+    "mission-detail-location",
+    "mission-detail-due-time",
+    "modal-mission-form",
+    "input-mission-title",
+    "input-mission-description",
+    "select-mission-category",
+    "input-mission-location",
+    "select-mission-priority",
+    "input-mission-due-date",
+    "btn-save-mission",
+    "modal-poster-scanner",
+    "poster-file-input",
+    "btn-preset-poster-1",
+    "btn-preset-poster-2",
+    "btn-start-ocr-scan",
+    "btn-import-scanned-mission",
+    "notification-radar-badge",
+    "notification-drawer-toggle",
+    "auth-login-button",
+    "auth-user-profile-badge"
+  ],
+  "instructions_to_main_agent": [
+    "Always use JSX/JS files (.jsx/.js) compatible with the Vite React project, NOT TypeScript files (.tsx).",
+    "Ensure dark cinematic aesthetic is pristine: default dark theme with deep obsidian backgrounds (#08070d), neon sunset gradient accents (pink #ff2a85 to amber #ff7a00), and crisp borders (#2c223f).",
+    "Default to the Stylized Vector Radar Map as requested ('Both, with the stylized map as the default'). Provide a clean toggle to switch to real satellite/dark map tiles using Leaflet (react-leaflet or vanilla leaflet CDN).",
+    "Implement the Poster/Screenshot Scanner feature with both file upload and realistic pre-loaded festival/event poster samples so testers can immediately experience OCR mission extraction.",
+    "Support User-created sections only as requested, allowing adding custom categories (with custom neon color or icon picker).",
+    "Implement urgent mission notifications with an active HUD ticker/bell that warns when missions approach their deadline.",
+    "Persist all missions and custom categories via the backend API with authentication (register/login/demo token) and localStorage fallback.",
+    "All interactive elements must feature the exact `data-testid` attributes defined in required_data_testids."
+  ]
+}
