@@ -133,7 +133,16 @@
   body { min-width: 320px; }
 }
 
-.vicequest-marker { background: transparent; border: 0; }
-.vicequest-marker > span { display: grid; width: 42px; height: 42px; place-items: center; border: 3px solid var(--marker-color); border-radius: 15px 15px 15px 4px; transform: rotate(-45deg); background: #fff; color: var(--marker-color); box-shadow: 0 5px 14px rgba(49,92,108,.25); font-size: 19px; font-weight: 900; }
-.vicequest-marker > span > * { transform: rotate(45deg); }
-.vicequest-marker > span { line-height: 1; }
+/* GTA-style map blips: white filled glyph on the category colour. */
+.vq-blip-wrap { background: transparent; border: 0; }
+.vq-blip { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 9999px; background: var(--blip); color: #fff; border: 3px solid #fff; box-shadow: 0 3px 10px rgba(20, 40, 60, .35); transition: transform .15s ease; }
+.vq-blip img { width: 22px; height: 22px; object-fit: contain; }
+.vq-blip--selected { transform: scale(1.18); box-shadow: 0 0 0 5px color-mix(in srgb, var(--blip) 40%, transparent), 0 3px 12px rgba(20, 40, 60, .4); }
+/* Lighter, more playful basemap. */
+.vq-map .leaflet-tile-pane { filter: saturate(.75) brightness(1.06) contrast(.95) hue-rotate(-8deg); }
+.vq-map .leaflet-container { background: #dfe9ee; font-family: inherit; }
+.vq-safe-top { padding-top: max(env(safe-area-inset-top), 0.75rem); }
+.vq-safe-bottom { padding-bottom: max(env(safe-area-inset-bottom), 0.75rem); }
+@keyframes vq-slide-in { from { transform: translateX(-24px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+.vq-slide { animation: vq-slide-in .18s ease-out; }
+html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }

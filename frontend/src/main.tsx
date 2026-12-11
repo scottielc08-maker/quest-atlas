@@ -12,8 +12,12 @@ createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <App />
-        <Toaster richColors />
+        <Toaster richColors mobileOffset={{ bottom: "calc(env(safe-area-inset-bottom) + 230px)", left: "80px", right: "12px" }} />
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,
 )
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => { void navigator.serviceWorker.register("/sw.js").catch(() => undefined); });
+}

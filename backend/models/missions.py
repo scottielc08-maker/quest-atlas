@@ -55,7 +55,11 @@ class MissionCreate(BaseModel):
     due_date: UtcDatetime | None = None
     reminder_channels: list[Literal["email"]] = Field(default_factory=list)
     reminder_intervals: list[ReminderInterval] = Field(default_factory=list)
+    cost: float | None = Field(default=None, ge=0, le=1_000_000)
     poster_image: str | None = None
+    # The user's current position, used only to bias address lookup toward their area; never stored.
+    near_latitude: float | None = Field(default=None, ge=-90, le=90, exclude=True)
+    near_longitude: float | None = Field(default=None, ge=-180, le=180, exclude=True)
 
 
 class Mission(MissionCreate):
@@ -79,7 +83,10 @@ class MissionPatch(BaseModel):
     due_date: UtcDatetime | None = None
     reminder_channels: list[Literal["email"]] | None = None
     reminder_intervals: list[ReminderInterval] | None = None
+    cost: float | None = Field(default=None, ge=0, le=1_000_000)
     poster_image: str | None = None
+    near_latitude: float | None = Field(default=None, ge=-90, le=90, exclude=True)
+    near_longitude: float | None = Field(default=None, ge=-180, le=180, exclude=True)
 
 
 class Notification(BaseModel):
@@ -104,5 +111,6 @@ class PosterExtraction(BaseModel):
     description: str = ""
     location: str = ""
     event_type: str = ""
+    cost: float | None = None
     due_date: UtcDatetime | None = None
     confidence: float = Field(default=0, ge=0, le=1)

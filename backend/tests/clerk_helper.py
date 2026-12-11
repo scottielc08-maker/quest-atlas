@@ -75,3 +75,33 @@ def qa_user_token() -> str:
     if not user_id:
         raise RuntimeError("QA preview user not found in Clerk")
     return mint_session_token(user_id)
+
+
+def mint_sign_in_ticket(user_id: str, expires_in_seconds: int = 300) -> str:
+    """Create a single-use sign_in_token for user_id. Returns the raw token to use as
+    /sign-in?__clerk_ticket=<token>. Tickets are single-use and short-lived -- mint a fresh
+    one immediately before each UI sign-in, never reuse a previously consumed ticket."""
+    resp = requests.post(
+        f"{CLERK_BACKEND_API}/sign_in_tokens",
+        headers={"Authorization": f"Bearer {_secret_key()}", "Content-Type": "application/json"},
+        json={"user_id": user_id, "expires_in_seconds": expires_in_seconds},
+        timeout=15,
+    )
+    resp.raise_for_status()
+    return resp.json()["token"]
+
+
+def qa_user_sign_in_ticket() -> str:
+    user_id = find_user_id_by_email("vicequest.qa+preview@example.com")
+    if not user_id:
+        raise RuntimeError("QA preview user not found in Clerk")
+    return mint_sign_in_ticket(user_id)
+
+
+if __name__ == "__main__":
+    import sys
+
+    if len(sys.argv) > 1 and sys.argv[1] == "ticket":
+        print(qa_user_sign_in_ticket())
+    elif len(sys.argv) > 1 and sys.argv[1] == "token":
+        print(qa_user_token())

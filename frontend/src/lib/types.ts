@@ -29,6 +29,7 @@ export interface Mission {
   due_date: string | null;
   reminder_channels: Array<"email">;
   reminder_intervals: ReminderInterval[];
+  cost: number | null;
   poster_image: string | null;
   created_at: string;
   updated_at: string;
@@ -52,6 +53,7 @@ export interface PosterExtraction {
   description: string;
   location: string;
   event_type: string;
+  cost: number | null;
   due_date: string | null;
   confidence: number;
 }

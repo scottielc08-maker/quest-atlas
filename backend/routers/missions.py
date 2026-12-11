@@ -35,26 +35,39 @@ def _without_id(document: dict | None) -> dict | None:
     return document
 
 
-async def _geocode(location: str) -> tuple[float, float] | None:
+async def _geocode(location: str, near: tuple[float, float] | None = None) -> tuple[float, float] | None:
     normalized = " ".join(location.split()).lower()
     if not normalized:
         return None
-    cached = await db.geocode_cache.find_one({"query": normalized}, {"_id": 0})
+    cache_key = f"{normalized}|{round(near[0], 1)},{round(near[1], 1)}" if near else normalized
+    cached = await db.geocode_cache.find_one({"query": cache_key}, {"_id": 0})
     if cached:
         return float(cached["latitude"]), float(cached["longitude"])
-    user_agent = os.environ.get("NOMINATIM_USER_AGENT", "ViceQuest/1.0 (+https://quest-atlas-6--41gqyfbz.preview.emergentagent.com)")
+    user_agent = os.environ.get("NOMINATIM_USER_AGENT", "ViceQuest/1.0")
+    base = {"q": location, "format": "jsonv2", "limit": 1}
+    attempts = []
+    if near:
+        lat, lon = near
+        # Search the user's own area first so "Joe's Pizza" resolves to the nearby one.
+        attempts.append({**base, "viewbox": f"{lon - 0.6},{lat + 0.6},{lon + 0.6},{lat - 0.6}", "bounded": 1})
+    attempts.append(base)
     try:
         async with httpx.AsyncClient(timeout=10) as client:
-            response = await client.get("https://nominatim.openstreetmap.org/search", params={"q": location, "format": "jsonv2", "limit": 1}, headers={"User-Agent": user_agent, "Accept": "application/json"})
-        response.raise_for_status()
-        rows = response.json()
-        if not rows:
-            return None
-        latitude, longitude = float(rows[0]["lat"]), float(rows[0]["lon"])
-        await db.geocode_cache.update_one({"query": normalized}, {"$set": {"query": normalized, "latitude": latitude, "longitude": longitude, "display_name": rows[0].get("display_name", "")}}, upsert=True)
-        return latitude, longitude
+            for params in attempts:
+                response = await client.get("https://nominatim.openstreetmap.org/search", params=params, headers={"User-Agent": user_agent, "Accept": "application/json"})
+                response.raise_for_status()
+                rows = response.json()
+                if rows:
+                    latitude, longitude = float(rows[0]["lat"]), float(rows[0]["lon"])
+                    await db.geocode_cache.update_one({"query": cache_key}, {"$set": {"query": cache_key, "latitude": latitude, "longitude": longitude}}, upsert=True)
+                    return latitude, longitude
     except (httpx.HTTPError, KeyError, TypeError, ValueError):
         return None
+    return None
+
+
+def _near(latitude: float | None, longitude: float | None) -> tuple[float, float] | None:
+    return (latitude, longitude) if latitude is not None and longitude is not None else None
 
 
 async def _ensure_default_category(user_id: str) -> Category:
@@ -104,6 +117,13 @@ async def delete_category(category_id: str, user: CurrentUser):
 @router.get("/missions", response_model=list[Mission])
 async def list_missions(user: CurrentUser):
     docs = await db.missions.find({"user_id": user["user_id"]}).sort([("status", 1), ("due_date", 1)]).to_list(1000)
+    # Backfill one missing pin per request (address lookups are rate-limited to ~1/sec).
+    missing = next((doc for doc in docs if doc.get("location") and doc.get("latitude") is None and not doc.get("geocode_failed")), None)
+    if missing:
+        point = await _geocode(missing["location"])
+        fields = {"latitude": point[0], "longitude": point[1]} if point else {"geocode_failed": True}
+        await db.missions.update_one({"id": missing["id"]}, {"$set": fields})
+        missing.update(fields)
     return [Mission(**_without_id(doc)) for doc in docs]
 
 
@@ -118,7 +138,7 @@ async def create_mission(body: MissionCreate, user: CurrentUser):
     data = body.model_dump()
     data["category_id"] = category.id if category else None
     if body.location and (body.latitude is None or body.longitude is None):
-        point = await _geocode(body.location)
+        point = await _geocode(body.location, _near(body.near_latitude, body.near_longitude))
         if point:
             data["latitude"], data["longitude"] = point
     mission = Mission(**data, user_id=user["user_id"])
@@ -132,10 +152,12 @@ async def update_mission(mission_id: str, body: MissionPatch, user: CurrentUser)
     if changes.get("category_id"):
         if await db.categories.find_one({"id": changes["category_id"], "user_id": user["user_id"]}) is None:
             raise HTTPException(status_code=400, detail="Section not found")
-    if "location" in changes and changes["location"] and ("latitude" not in changes or "longitude" not in changes):
-        point = await _geocode(changes["location"])
+    if changes.get("location") and (changes.get("latitude") is None or changes.get("longitude") is None):
+        point = await _geocode(changes["location"], _near(body.near_latitude, body.near_longitude))
         if point:
             changes["latitude"], changes["longitude"] = point
+    if "latitude" in changes or "location" in changes:
+        changes["geocode_failed"] = False
     changes["updated_at"] = datetime.utcnow()
     updated = await db.missions.find_one_and_update({"id": mission_id, "user_id": user["user_id"]}, {"$set": changes}, projection={"_id": 0}, return_document=ReturnDocument.AFTER)
     if updated is None:
@@ -196,7 +218,7 @@ async def extract_poster(user: CurrentUser, image: UploadFile = File(...)):
     key = os.environ.get("EMERGENT_LLM_KEY", "")
     if not key:
         raise HTTPException(status_code=503, detail="Poster scanner is not configured yet")
-    prompt = "Read this event poster and return ONLY valid JSON with title, description, location, event_type, due_date as ISO-8601 or null, and confidence from 0 to 1. Never invent missing facts."
+    prompt = "Read this event poster and return ONLY valid JSON with title, description, location, event_type, due_date as ISO-8601 or null, cost as a number (ticket/entry price, no currency symbol) or null, and confidence from 0 to 1. Never invent missing facts."
     chat = LlmChat(api_key=key, session_id=f"poster-scan-{user['user_id']}-{datetime.now().timestamp()}", system_message=prompt).with_model("openai", "gpt-5.6-terra")
     image_content = ImageContent(image_base64=base64.b64encode(contents).decode("ascii"))
     output: list[str] = []
