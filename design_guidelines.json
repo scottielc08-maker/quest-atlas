@@ -1,186 +1,125 @@
 {
-  "project_title": "ViceQuest - GTA VI Style Missions & Area HUD",
-  "theme": "Dark Cinematic Vice City HUD (Obsidian base, Vice sunset pink/amber neon glow, tactical map view)",
-  "design_archetype": "THE PERFORMANCE PRO x LUXURY RETRO-FUTURISM",
-  "concept_blend": [
-    "GTA VI Vice City next-gen pause/quest HUD with sleek status rails and radar GPS coordinates",
-    "Tactical cartography & simplified vector area radar with interactive mission blips and waypoint tethering",
-    "High-impact editorial typography with condensed bold headers, neon pill tags, and OCR/scanner HUD detail"
-  ],
-  "typography": {
-    "heading_font": "Outfit, Manrope, sans-serif",
-    "body_font": "DM Sans, Geist Variable, sans-serif",
-    "mono_font": "JetBrains Mono, IBM Plex Mono, monospace",
-    "font_sources": [
-      "@fontsource-variable/outfit",
-      "@fontsource-variable/dm-sans",
-      "@fontsource-variable/jetbrains-mono"
-    ],
-    "scale": {
-      "h1": "text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight uppercase leading-none",
-      "h2": "text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight uppercase",
-      "h3": "text-xl sm:text-2xl font-bold tracking-normal",
-      "h4": "text-lg sm:text-xl font-semibold",
-      "body": "text-sm sm:text-base leading-relaxed text-zinc-300",
-      "micro_hud": "text-xs font-mono uppercase tracking-[0.2em] text-pink-400"
-    }
-  },
-  "colors": {
-    "background_deep": "#08070d",
-    "background_card": "#110e1a",
-    "background_overlay": "#181325cc",
+  "project_title": "ViceQuest - Living Map & Mission Command System",
+  "archetype": "THE PERFORMANCE PRO x RETRO-FUTURISTIC RADAR HUD (High contrast neon-tinted obsidian with tactical clarity and playful map layer)",
+  "color_palette": {
+    "background": "#08070d",
+    "background_secondary": "#110e1a",
+    "background_elevated": "#181325",
+    "primary_hot_pink": "#ff2a85",
+    "secondary_electric_amber": "#ff7a00",
+    "accent_cyan": "#00f0ff",
+    "accent_emerald": "#10b981",
     "border_subtle": "#2c223f",
-    "border_highlight": "#f43f5e33",
-    "accents": {
-      "vice_pink": "#ff2a85",
-      "vice_sunset_orange": "#ff7a00",
-      "sunset_gold": "#ffb703",
-      "cyan_gps": "#00f0ff",
-      "wanted_red": "#e11d48",
-      "success_green": "#10b981"
-    },
-    "priority_colors": {
-      "critical": { "bg": "bg-rose-500/20", "text": "text-rose-400", "border": "border-rose-500/50", "badge": "CRITICAL / HEIST" },
-      "high": { "bg": "bg-amber-500/20", "text": "text-amber-400", "border": "border-amber-500/50", "badge": "HIGH PRIORITY" },
-      "medium": { "bg": "bg-pink-500/20", "text": "text-pink-400", "border": "border-pink-500/50", "badge": "STANDARD" },
-      "low": { "bg": "bg-cyan-500/20", "text": "text-cyan-400", "border": "border-cyan-500/50", "badge": "OPPORTUNITY" }
+    "border_tactical": "#3b2b52",
+    "text_primary": "#f8f4fb",
+    "text_muted": "#a1a1aa",
+    "text_dim": "#71717a",
+    "map_light_bg": "#f4f7f6",
+    "map_water": "#cbe3fb",
+    "map_land": "#eaf2ec"
+  },
+  "typography": {
+    "headings": "Outfit Variable, sans-serif (weights: 800, 900, tight tracking -0.05em, uppercase)",
+    "body": "DM Sans Variable, sans-serif (weights: 400, 500, leading-relaxed)",
+    "mono_intel": "JetBrains Mono Variable, monospace (weights: 500, 700, tracking-widest uppercase)",
+    "scale": {
+      "hero_title": "text-4xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight",
+      "section_title": "text-2xl sm:text-3xl lg:text-4xl font-black uppercase",
+      "card_title": "text-lg sm:text-xl font-bold uppercase",
+      "labels": "font-mono text-[10px] tracking-[0.2em] uppercase text-zinc-400"
     }
   },
   "visual_enhancers": {
-    "grid_scanlines": "repeating-linear-gradient(0deg, rgba(255,42,133,0.03) 0px, rgba(255,42,133,0.03) 1px, transparent 1px, transparent 4px)",
-    "hud_corner_bracket": "border border-zinc-700/60 relative before:content-[''] before:absolute before:top-0 before:left-0 before:w-2 before:h-2 before:border-t-2 before:border-l-2 before:border-pink-500",
-    "glow_effect": "shadow-[0_0_24px_rgba(255,42,133,0.22)]",
-    "tether_line": "dashed 1.5px rgba(0,240,255,0.6)",
-    "glass_panel": "backdrop-blur-xl bg-[#0c0915]/85 border border-[#3b2b52]/80"
-  },
-  "layout_structure": {
-    "header": {
-      "style": "sticky top-0 z-50 backdrop-blur-2xl bg-[#08070d]/90 border-b border-[#2d2242] px-6 py-4 flex items-center justify-between",
-      "elements": [
-        "Brand Logo: VICEQUEST with glowing sunset gradient mark & GTA-inspired coordinates HUD (25.7617° N, 80.1918° W - LEONIDA DISTRICT)",
-        "Top Category Switcher pills (User-created sections + 'All Intel' toggle)",
-        "Action toolbar: '+ New Mission', 'Poster OCR Scanner', 'Map Mode (Stylized Radar vs Satellite/Street)', 'Sound FX toggle', 'Notification Radar'",
-        "User Profile indicator: Auth status / Login Dialog modal trigger with user callsign"
-      ]
-    },
-    "main_grid": {
-      "type": "2-column split viewport: Mission Log deck on left (45%) and Interactive Area Map / Mission Intel canvas on right (55%) with full mobile responsiveness switching to tabbed or stacked layout",
-      "left_deck": {
-        "title": "ACTIVE OPS & OBJECTIVES",
-        "search_and_filter": "Quick search, Category manager (+ Create Section modal), Priority & Status toggles (Active, Pending, Completed)",
-        "mission_card": "Compact cinematic card with category neon badge, priority rank, custom due countdown tag, mini GPS pin coordinate, and quick actions (Check complete, Pin Waypoint, Edit, Delete)"
-      },
-      "right_canvas": {
-        "title": "LEONIDA SECTOR RADAR & INTEL VIEW",
-        "default_mode": "Stylized interactive vector map with high-contrast roads, water bodies, grid coords, pulsing mission waypoint blips, route tethers to selected mission, and interactive pan/zoom",
-        "real_map_toggle": "OpenStreetMap / Leaflet satellite/terrain view toggle with custom dark mode tiles for real-world addresses",
-        "selected_mission_hud": "Expansive mission detail HUD overlay showing title, full briefing/description, location details, extraction metadata, time-left countdown alarm, and completion status"
-      }
-    }
+    "grid_borders": "1px solid border-[#3b2b52] with crisp corner accents and radar crosshairs",
+    "glassmorphism": "backdrop-blur-xl bg-[#08070d]/90 border border-white/10",
+    "glows": "shadow-[0_0_24px_rgba(255,42,133,0.22)] and shadow-[0_0_24px_rgba(0,240,255,0.18)]",
+    "map_styling": "Lighter & playful real-world map view using Leaflet / OpenStreetMap with clean soft pastel tile filter (filter: brightness(1.04) saturate(1.15) hue-rotate(-5deg)), rounded pastel category pill markers with glowing silhouette pins",
+    "empty_space": "Generous tactical spacing, generous side drawer margins, no cramped forms"
   },
   "image_urls": {
-    "hero_atmosphere": [
-      {
-        "url": "https://images.unsplash.com/photo-1603676671615-12e7cc7d9cad?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTN8MHwxfHNlYXJjaHwxfHxtaWFtaSUyMHZpY2UlMjBuZW9uJTIwc3Vuc2V0fGVufDB8fHx8MTc5NjkwMDg3M3ww&ixlib=rb-4.1.0&q=85",
-        "description": "Vice city sunset silhouette with palm tree and retro neon sign glow",
-        "category": "Atmospheric Background & Header Glow"
-      },
-      {
-        "url": "https://images.unsplash.com/photo-1498036882173-b41c28a8ba34?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjV8MHwxfHNlYXJjaHwxfHxhZXJpYWwlMjBjaXR5JTIwbmlnaHQlMjBsaWdodHN8ZW58MHx8fHwxNzk2OTAwODczfDA&ixlib=rb-4.1.0&q=85",
-        "description": "Aerial city night lights with neon traffic arteries",
-        "category": "Sector Map Ambient & Radar Backdrop"
-      }
-    ],
-    "sample_poster_flyers": [
-      {
-        "url": "https://images.unsplash.com/photo-1771775605346-10324741dd75?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NzV8MHwxfHNlYXJjaHwxfHxuZW9uJTIwcGFydHklMjBmbHllciUyMHBvc3RlcnxlbnwwfHx8fDE3OTY5MDA4ODB8MA&ixlib=rb-4.1.0&q=85",
-        "description": "Neon sign party poster - 'Get The Party Started' flyer for OCR demo",
-        "category": "Event Poster Scanner Demo"
-      },
-      {
-        "url": "https://images.unsplash.com/photo-1636930245053-a5503c411cd8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NzV8MHwxfHNlYXJjaHwyfHxuZW9uJTIwcGFydHklMjBmbHllciUyMHBvc3RlcnxlbnwwfHx8fDE3OTY5MDA4ODB8MA&ixlib=rb-4.1.0&q=85",
-        "description": "Underground warehouse DJ electronic music flyer event",
-        "category": "Event Poster Scanner Demo"
-      }
-    ]
-  },
-  "key_features_and_components": {
-    "mission_crud_and_sections": {
-      "description": "Full CRUD for personal missions. Users can create, edit, delete, complete, and filter missions. User-created sections only (e.g. Heists, Vice Errands, Syndicate, Nightlife, Personal Fitness).",
-      "fields": ["title", "description", "category", "location", "coordinates", "priority", "status", "due_date", "poster_image"]
+    "neon_cyber_city": {
+      "category": "hero_atmosphere",
+      "description": "Futuristic neon lit nighttime skyline with vivid magenta and cyan accents",
+      "url": "https://images.unsplash.com/photo-1672872476232-da16b45c9001?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzNDR8MHwxfHNlYXJjaHwzfHxyZXRybyUyMGZ1dHVyaXN0aWMlMjBzeW50aHdhdmUlMjBjaXR5JTIwbmlnaHR8ZW58MHx8fHwxNzk2OTAzMTA3fDA&ixlib=rb-4.1.0&q=85"
     },
-    "stylized_map_engine": {
-      "description": "Interactive vector canvas showing stylized GTA 6 dark-radar grid with glowing coastlines, highway arteries, mission blips with radar pulsing waves, distance calculation, waypoint selection, and click-to-place location marker.",
-      "toggle_real_map": "Instant switch to OpenStreetMap Leaflet dark tilemap centered on the user's location with synced custom map pins."
-    },
-    "poster_ai_ocr_scanner": {
-      "description": "Event poster scanner modal allowing upload of event flyers or poster photos (or 1-click sample presets). Automatically parses Title, Date/Time, Venue Location, Event Category, and auto-populates the new mission form with animated scanning laser HUD effect."
-    },
-    "due_date_alarms_and_notifications": {
-      "description": "Simulated mission timekeeper that triggers warning sound effect and tactical HUD notification drawer when mission deadlines approach (< 24h, < 1h, or overdue), with countdown clocks."
-    },
-    "auth_and_persistence": {
-      "description": "FastAPI backend persistence with JWT/Bearer token authentication, user registration/login, category management, mission storage in SQLite/PostgreSQL, plus local cache fallback for instant offline exploration."
+    "sunset_skyline": {
+      "category": "hero_background",
+      "description": "Vibrant sunset waterfront with palm trees and modern city skyline",
+      "url": "https://images.unsplash.com/photo-1719422244246-93f887d610fc?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzh8MHwxfHNlYXJjaHwzfHxtaWFtaSUyMHNreWxpbmUlMjBkdXNrJTIwb2NlYW58ZW58MHx8fHwxNzk2OTAzMTEwfDA&ixlib=rb-4.1.0&q=85"
     }
   },
-  "required_data_testids": [
-    "app-header",
-    "logo-brand-mark",
-    "category-tab-all",
-    "category-tab-item",
-    "btn-create-category",
-    "input-new-category-name",
-    "btn-submit-category",
-    "btn-open-create-mission",
-    "btn-open-poster-scanner",
-    "btn-toggle-map-mode",
-    "input-search-missions",
-    "select-filter-priority",
-    "select-filter-status",
-    "mission-card-item",
-    "mission-card-title",
-    "mission-card-category-badge",
-    "mission-card-priority-badge",
-    "mission-card-countdown",
-    "mission-card-complete-checkbox",
-    "mission-card-set-waypoint",
-    "mission-card-edit-button",
-    "mission-card-delete-button",
-    "map-container-stylized",
-    "map-container-real",
-    "map-marker-blip",
-    "mission-detail-hud-panel",
-    "mission-detail-title",
-    "mission-detail-briefing",
-    "mission-detail-location",
-    "mission-detail-due-time",
-    "modal-mission-form",
-    "input-mission-title",
-    "input-mission-description",
-    "select-mission-category",
-    "input-mission-location",
-    "select-mission-priority",
-    "input-mission-due-date",
-    "btn-save-mission",
-    "modal-poster-scanner",
-    "poster-file-input",
-    "btn-preset-poster-1",
-    "btn-preset-poster-2",
-    "btn-start-ocr-scan",
-    "btn-import-scanned-mission",
-    "notification-radar-badge",
-    "notification-drawer-toggle",
-    "auth-login-button",
-    "auth-user-profile-badge"
-  ],
+  "component_structure": {
+    "layout": "Sticky HUD top header (Brand, GPS coordinate readout, Notification bell, User info) -> 2-Column Responsive Cockpit: Left Ops List & Objectives, Right Live Interactive Map with Radar/Playful Real Map toggle.",
+    "category_drawer": {
+      "type": "Pull-out side drawer (Sheet/Drawer on left or right, e.g. Sheet primitive)",
+      "trigger": "Drawer toggle button in Mission header 'CATEGORIES / DIVISIONS' with icon badge",
+      "features": [
+        "View all custom categories with designated icon, color badge, and mission count",
+        "Add/Edit category with color picker (#ff2a85, #00f0ff, #ff7a00, #10b981, #a855f7, #facc15, #ec4899, #38bdf8)",
+        "Icon selector: Predefined silhouette icons: Heart, Star, House, Food (Utensils/Pizza/Coffee), Crosshair, Trophy, Flame, Zap, Shield, Car, Book, Compass",
+        "Custom icon upload: File input allowing user to upload custom SVG/PNG icon silhouette (stored as base64 data URL) and live previewed in marker styling",
+        "Delete or re-color existing category"
+      ]
+    },
+    "real_life_map": {
+      "type": "Interactive real-world Leaflet map with Leaflet tiles + browser Geolocation API",
+      "user_location_feature": [
+        "Prompts for real location via navigator.geolocation.getCurrentPosition",
+        "Pulsing 'YOU ARE HERE' blue radar circle with current latitude/longitude coordinates",
+        "Auto-centers on user's real location or falls back smoothly if permission dismissed",
+        "Re-center on My Location button (data-testid='btn-recenter-my-location')"
+      ],
+      "aesthetic": "Lighter & more playful map styling: soft warm street basemap tiles, playful rounded waypoint bubbles with the category's chosen icon (Heart, Star, House, Food, custom SVG) and vivid category border/background",
+      "markers": "Pins placed accurately at mission latitude/longitude (or geocoded when location typed / dropped by clicking on the map). Clicking marker opens mission detail HUD."
+    },
+    "deadline_mechanic_and_notifications": {
+      "root_cause_fix": "Fix UTC vs local date parsing. When user inputs datetime-local (e.g. 1 minute in the future), calculate remaining time accurately using client timezone epoch difference without UTC off-by-hours offset. Provide live seconds/minutes countdown ticker (e.g., '59 SECONDS LEFT', '14 MIN LEFT', '5 HOURS LEFT', 'DUE IN 3 DAYS', 'OVERDUE').",
+      "notification_preferences": [
+        "Channel selection: Email notification toggle, SMS text message toggle, and in-app browser alert toggle",
+        "Contact inputs: User email address input and phone number input for SMS alerts",
+        "Reminder schedule: Multi-select checkbox menu 'Receive reminder message' with configurable presets: 'At time of deadline', '15 minutes prior', '1 hour prior', '6 hours prior', '1 day prior', '3 days prior', '1 week prior'",
+        "Backend cron & trigger simulation: Send alert preview/test button to verify instant SMS/Email mock delivery toast & logging"
+      ]
+    },
+    "mission_creation_rules": {
+      "required_fields": "ONLY title is required. Category, description, location, deadline, reminder preferences, coordinates are all completely OPTIONAL.",
+      "default_category": "If no category is picked, assign to default 'General / Ops' or first existing category automatically.",
+      "map_placement": "If user clicks directly on the real map, pre-fill map coordinates for the new mission, or allow quick location search/click."
+    }
+  },
   "instructions_to_main_agent": [
-    "Always use JSX/JS files (.jsx/.js) compatible with the Vite React project, NOT TypeScript files (.tsx).",
-    "Ensure dark cinematic aesthetic is pristine: default dark theme with deep obsidian backgrounds (#08070d), neon sunset gradient accents (pink #ff2a85 to amber #ff7a00), and crisp borders (#2c223f).",
-    "Default to the Stylized Vector Radar Map as requested ('Both, with the stylized map as the default'). Provide a clean toggle to switch to real satellite/dark map tiles using Leaflet (react-leaflet or vanilla leaflet CDN).",
-    "Implement the Poster/Screenshot Scanner feature with both file upload and realistic pre-loaded festival/event poster samples so testers can immediately experience OCR mission extraction.",
-    "Support User-created sections only as requested, allowing adding custom categories (with custom neon color or icon picker).",
-    "Implement urgent mission notifications with an active HUD ticker/bell that warns when missions approach their deadline.",
-    "Persist all missions and custom categories via the backend API with authentication (register/login/demo token) and localStorage fallback.",
-    "All interactive elements must feature the exact `data-testid` attributes defined in required_data_testids."
+    "1. FIX THE DEADLINE MECHANIC: Replace bug in date math. Ensure `new Date(draft.due_date).getTime() - Date.now()` calculates the exact remaining minutes/hours. A deadline 1 minute away must show '1 MIN LEFT' or '59 SEC LEFT', NEVER 6 hours left.",
+    "2. REAL-LIFE MAP WITH CURRENT LOCATION: Implement Leaflet (leaflet and @types/leaflet or react-leaflet, or direct Leaflet JS loader) with OpenStreetMap light/playful tiles. Use `navigator.geolocation.getCurrentPosition` to find and center the user's real life location with a pulsing user beacon. Allow user to click on the map to pin/create missions.",
+    "3. PULL-OUT SIDE DRAWER FOR CATEGORIES: Implement a pull-out side drawer (using shadcn Sheet or custom slide drawer) accessible from a prominent button in header or ops list. Drawer lets users manage categories, pick silhouette icons (Heart, Star, House, Food, Star, Trophy, Flame, Compass, etc.), upload custom icon images (data URL), choose hex colors, and view missions per category.",
+    "4. MISSION MAP MARKERS: Map markers must display the category's customized icon (Heart, Star, House, Food, or uploaded custom icon) colored with the category's accent color.",
+    "5. EMAIL & SMS REMINDER SETUP: In the mission creation/edit modal and app settings, provide multi-checkbox reminder options: 'Receive message' with '15 min prior', '1 hour prior', '1 day prior', '3 days prior', '1 week prior', with toggles for Email and SMS (with phone/email inputs and test notification preview).",
+    "6. OPTIONAL FIELDS: Enforce that ONLY the mission title is strictly required to create a mission. Category can default to 'General', location/deadlines/reminders are optional.",
+    "7. PRESERVE BACKEND COMPATIBILITY: Update backend models/missions.py and routers/missions.py to support reminders (email, sms, reminder_intervals list, custom category icon and icon_type). Ensure all endpoints pass and validate cleanly.",
+    "8. FULL TEST ATTRIBUTES: Every button, input, checkbox, modal, drawer, tab, marker, and alert item MUST have explicit `data-testid` attributes."
+  ],
+  "testing_attributes": {
+    "drawer_trigger": "data-testid='btn-open-category-drawer'",
+    "drawer_container": "data-testid='category-drawer'",
+    "category_icon_option": "data-testid='category-icon-select-[icon_name]'",
+    "category_custom_upload": "data-testid='input-category-custom-icon'",
+    "category_color_input": "data-testid='input-category-color'",
+    "mission_title_input": "data-testid='input-mission-title'",
+    "mission_submit_button": "data-testid='btn-save-mission'",
+    "reminder_checkbox_email": "data-testid='checkbox-reminder-email'",
+    "reminder_checkbox_sms": "data-testid='checkbox-reminder-sms'",
+    "reminder_input_phone": "data-testid='input-reminder-phone'",
+    "reminder_input_email": "data-testid='input-reminder-email'",
+    "reminder_interval_checkbox": "data-testid='checkbox-interval-[value]'",
+    "map_real_container": "data-testid='map-container-real'",
+    "user_location_marker": "data-testid='marker-user-location'",
+    "recenter_location_btn": "data-testid='btn-recenter-my-location'",
+    "countdown_badge": "data-testid='mission-card-countdown-[id]'"
+  },
+  "UNIVERSAL GUIDELINES FOR MAIN AGENT": [
+    "Never show generic blank error states; always provide actionable guidance.",
+    "Ensure high contrast on all text elements (AA/AAA compliance).",
+    "Use glassmorphic HUD overlays with backdrop-blur-xl and solid tinting to prevent readability loss over maps.",
+    "Never center align the entire app; keep deliberate asymmetric tactical layout.",
+    "Provide clear feedback via Sonner toasts for all actions (category created, reminder queued, location locked)."
   ]
 }

@@ -132,3 +132,8 @@
     }
   body { min-width: 320px; }
 }
+
+.vicequest-marker { background: transparent; border: 0; }
+.vicequest-marker > span { display: grid; width: 42px; height: 42px; place-items: center; border: 3px solid var(--marker-color); border-radius: 15px 15px 15px 4px; transform: rotate(-45deg); background: #fff; color: var(--marker-color); box-shadow: 0 5px 14px rgba(49,92,108,.25); font-size: 19px; font-weight: 900; }
+.vicequest-marker > span > * { transform: rotate(45deg); }
+.vicequest-marker > span { line-height: 1; }

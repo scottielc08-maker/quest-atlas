@@ -1,0 +1,128 @@
+{
+  "iteration": 1,
+  "summary": "10/10 backend tests passed, 7/7 browser checks passed (one re-run through public preview ingress). All 8 acceptance criteria exercised with both backend and/or browser artifacts as applicable.",
+  "passed": 17,
+  "failed": 0,
+  "bugs": [],
+  "action_items": [],
+  "retest_needed": false,
+  "integration_notes": {
+    "clerk_auth": "Verified end-to-end via Clerk Backend API: minted session JWTs (POST /v1/sessions + /v1/sessions/{id}/tokens) for API tests, and sign_in_tokens tickets (/sign-in?__clerk_ticket=...) for UI tests, against the QA preview user vicequest.qa+preview@example.com. Helper lives in backend/tests/clerk_helper.py.",
+    "poster_scanner_llm": "Skipped per spec_deviations guidance ('test at most once with a real poster-like JPEG/PNG, or skip') to avoid an unnecessary paid LLM call this iteration; no criterion in the acceptance_matrix required it.",
+    "email_provider": "Not independently tested; spec_deviations confirms '@example.com' sends are expected to fail as undeliverable_recipient and that is not a bug. Cron/notification pipeline tested via in_app channel instead, which does not depend on the email provider.",
+    "map_tiles": "OpenStreetMap tile loads observed working in screenshots; any tile fetch failures would not be treated as app bugs per spec_deviations."
+  },
+  "checks": [
+    {
+      "criterion": "Deadline countdown is correct in local time",
+      "name": "test_tscheck_deadline_utc_format.py::test_due_date_returned_with_trailing_z",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /api/missions with due_date=now+2min -> 200, response due_date='2026-12-11T01:42:18.056407Z' (trailing Z confirmed)"
+    },
+    {
+      "criterion": "Deadline countdown is correct in local time",
+      "name": "mission-countdown-shows-minutes-seconds",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Mission card countdown badge and mission-detail HUD both rendered 'N MIN LEFT'/'N SEC LEFT' for a mission due in 2 minutes; screenshots captured."
+    },
+    {
+      "criterion": "Only the title is required",
+      "name": "test_tscheck_title_only_required.py (2 tests)",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /api/missions {title only} -> 200, category_id resolves to 'General'; POST /api/missions {title:''} -> 422 string_too_short"
+    },
+    {
+      "criterion": "Pull-out category drawer with icons and colors",
+      "name": "test_tscheck_category_crud.py::test_category_create_edit_delete",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /api/categories {icon:heart,color:#ff2a85} -> 200; PATCH color/icon -> 200 updated; DELETE -> 204; re-DELETE -> 404"
+    },
+    {
+      "criterion": "Pull-out category drawer with icons and colors",
+      "name": "category-drawer-create-edit-delete",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "btn-open-category-drawer opened drawer; created tscheck-cat-* with heart icon + custom color showing '0 missions'; edited to flame icon/new name; deleted and confirmed removal from list. 4 screenshots."
+    },
+    {
+      "criterion": "Missions show on the real map with the category icon",
+      "name": "test_tscheck_mission_geocode.py::test_mission_with_address_gets_geocoded",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /api/missions {location:'CN Tower, Toronto'} -> 200, latitude=43.something, longitude=-79.something (server-side Nominatim geocode, no lat/lng sent by client)"
+    },
+    {
+      "criterion": "Missions show on the real map with the category icon",
+      "name": "mission-marker-on-real-map",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Created tscheck-map-marker-liberty via API (geocoded to NYC), signed in, map-container-real rendered >=2 .vicequest-marker pins (CN Tower seed + new mission). Note: react-leaflet Marker does not forward data-testid to the DOM, so the .vicequest-marker class selector was used instead of the documented map-marker-blip-{id} testid."
+    },
+    {
+      "criterion": "Current location on the real map",
+      "name": "geolocation-recenter-shows-user-marker",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Mocked granted geolocation (43.6426,-79.3871); clicking btn-recenter-my-location flew the map and set map-location-status to 'You are here · ±20 m', button label changed to 'Recenter me'."
+    },
+    {
+      "criterion": "Current location on the real map",
+      "name": "geolocation-denied-shows-readable-status",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Mocked navigator.geolocation to invoke the PERMISSION_DENIED error callback; map-location-status read 'Location permission denied'."
+    },
+    {
+      "criterion": "Multiple email reminder offsets per mission",
+      "name": "test_tscheck_reminder_offsets.py::test_mission_saves_multiple_reminder_intervals",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /api/missions with reminder_channels=['email'], reminder_intervals=['1d','3d','1w','15m'] -> 200, response echoes both arrays exactly"
+    },
+    {
+      "criterion": "Multiple email reminder offsets per mission",
+      "name": "reminder-multiple-email-offsets",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Built a mission through the UI form: set a future datetime-local deadline, checked checkbox-reminder-email plus checkbox-interval-1d/3d/1w/15m, saved; captured the POST /api/missions response showing reminder_channels=['email'] and the 4 intervals; card rendered, then deleted via its own delete button."
+    },
+    {
+      "criterion": "Reminder cron",
+      "name": "test_tscheck_cron_reminders.py (2 tests)",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /api/cron/reminders without bearer -> 401; with Bearer WEBHOOK_CRON_SECRET -> 200 {accepted:true,duplicate:false}; same run_id replayed -> {duplicate:true}; polled GET /api/notifications and found an in_app message containing the mission title within ~a few seconds of the background task running."
+    },
+    {
+      "criterion": "Auth and isolation",
+      "name": "test_tscheck_auth_isolation.py (2 tests)",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "GET /api/missions with no Authorization header -> 401; created a mission as the QA user, created a fresh Clerk test user (tscheck-isolation-*@example.com) via Backend API, minted its own session token, GET /api/missions as that user returned a list that did NOT include the first user's mission id; test user deleted afterward."
+    },
+    {
+      "criterion": "(infra) sign-in flow sanity",
+      "name": "auth-signin-loads-missions",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Clerk sign_in_tokens ticket -> /sign-in?__clerk_ticket=... redirected into the authenticated app, mission-log-title visible, seeded missions/categories rendered."
+    },
+    {
+      "criterion": "(infra) sign-in flow sanity via public ingress",
+      "name": "auth-signin-loads-missions-preview",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Same ticket-sign-in flow re-run against https://quest-atlas-6--41gqyfbz.preview.emergentagent.com (the required public ingress check) -> mission-log-title visible."
+    }
+  ],
+  "notes": [
+    "Clerk UI sign-in tickets (sign_in_tokens) are single-use and short-lived; each browser check that needed a fresh authenticated session was given a freshly minted ticket via the Clerk Backend API immediately before the run. A byname-only re-run of these checks later will fail with an expired/consumed ticket -- that is expected; re-minting a ticket and re-sending the script body is the correct way to re-verify them, not a product bug.",
+    "react-leaflet's <Marker>/<CircleMarker> components do not forward arbitrary props (including data-testid) to the rendered DOM node, so the documented map-marker-blip-{id} and marker-user-location testids are not queryable; checks instead asserted via the .vicequest-marker CSS class and the map-location-status text, which are reliable proxies for the same behavior. Flagging as a note, not a bug, since the underlying feature (markers with category colors/icons, user location dot) is visibly working in screenshots.",
+    "Seed data (categories General/QA Food/Date Night, missions 'QA title only'/'QA CN Tower'/'Grab show tickets') verified untouched after the full run.",
+    "Matrix had 8 criteria; delivered 10 backend test files/assertions + 7 browser checks (6 criterion-specific + 1 public-ingress re-run of the sign-in sanity check) = 17 checks[] entries total."
+  ]
+}

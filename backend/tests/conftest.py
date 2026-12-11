@@ -6,10 +6,14 @@ file — add app-specific fixtures below the marker at the bottom.
 """
 
 import os
+from pathlib import Path
 
 import httpx
 import pytest
 import pytest_asyncio
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 BACKEND_URL = os.environ.get("BACKEND_URL", "http://localhost:8001")
 API_URL = f"{BACKEND_URL}/api"
@@ -45,3 +49,17 @@ async def aclient():
 
 
 # --- app-specific fixtures below this line ---
+
+from tests.clerk_helper import qa_user_token
+
+
+@pytest.fixture(scope="session")
+def qa_token() -> str:
+    return qa_user_token()
+
+
+@pytest.fixture
+def auth_client(qa_token):
+    with httpx.Client(base_url=API_URL, timeout=30.0, headers={"Authorization": f"Bearer {qa_token}"}) as c:
+        yield c
+
