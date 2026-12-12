@@ -29,3 +29,15 @@ ViceQuest is an authenticated personal mission radar. Signed-in users create the
 Clerk owns authentication. App records are scoped to the signed-in Clerk `user_id`; there are no admin roles.
 ## Geocoding
 Typed locations are geocoded server-side via Nominatim, biased to a ±0.6° box around the user's position (near_latitude/near_longitude, never stored) and then unbounded. Editing the address re-geocodes. GET /missions backfills one missing pin per call (geocode_failed flag stops retries).
+
+## v4 additions (Dec 2026)
+- **Map**: MapLibre GL + OpenFreeMap vector tiles with a custom GTA-style flat style (grey land, white streets, lavender-cased highways, teal water, green parks). Blip size follows zoom (CSS var --blip). Saved places = white squares with a bookmark; missions = round coloured blips.
+- **Geocoding**: Photon (komoot, fuzzy, location-biased) first, Nominatim fallback; cache key prefix `v2|`.
+- **Events vs missions**: a mission with a date or start/end time is an event (`is_event`). Fields: due_date (start), end_date, all_day, timezone (IANA from browser), schedule_type single|recurring|multiple, recurrence_freq weekly|monthly, recurrence_weekdays (0=Mon), recurrence_month_days, extra_dates. Server computes `next_occurrence` (lib/schedule.py). Status was removed from the form (Done button in detail still toggles it).
+- **Upcoming** rail item (disco icon): events whose next occurrence is within 30 days, soonest first, excluding `include_in_upcoming=false`; "Edit" toggles inclusion.
+- **Filters** (sliders button): map shows Everything / Next 30 days / Next 3 days / Today (time filters show events only) + priority.
+- **Profiles** (`/api/profiles`): name + heart colour; a mission with profile_id shows "+❤ Name will appreciate this." in rows, map card and detail.
+- **Saved places** (`/api/places`): tap map → "Save place"; selectable as a mission location (place_id copies coordinates).
+- **Stats** (`/api/stats`, seeded Strength + Focus): completions level up; each level needs a random 5–8 completions (thresholds persisted). Optional timer: /start then /complete only after timer_minutes elapsed (409 otherwise); the app auto-logs when the timer runs out.
+- **Phone notifications**: standard Web Push (VAPID keys in backend/.env, pywebpush). /api/push/config, /api/push/subscriptions, /api/push/test. sw.js shows pushes. Reminders: channels push + email (+ always in-app); casual random message with title, date, time (mission timezone), cost and profile. Idempotency per (mission, interval, channel, occurrence); rescheduling clears them; 1h grace window recovers missed cron ticks.
+- New icons: money, disco, person, appointment, eye.

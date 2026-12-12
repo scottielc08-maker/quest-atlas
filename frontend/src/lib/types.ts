@@ -1,6 +1,8 @@
 export type Priority = "low" | "medium" | "high" | "critical";
 export type MissionStatus = "active" | "pending" | "completed";
-export type IconName = "heart" | "star" | "house" | "food" | "flame" | "zap" | "shield" | "car" | "book" | "compass" | "trophy" | "crosshair";
+export type IconName = "heart" | "star" | "house" | "food" | "flame" | "zap" | "shield" | "car" | "book" | "compass" | "trophy" | "crosshair" | "money" | "disco" | "person" | "appointment" | "eye";
+export type ScheduleType = "single" | "recurring" | "multiple";
+export type Channel = "email" | "push";
 export type ReminderInterval = "at_deadline" | "15m" | "1h" | "6h" | "1d" | "3d" | "1w";
 
 export interface Category {
@@ -27,7 +29,20 @@ export interface Mission {
   priority: Priority;
   status: MissionStatus;
   due_date: string | null;
-  reminder_channels: Array<"email">;
+  end_date: string | null;
+  all_day: boolean;
+  timezone: string;
+  schedule_type: ScheduleType;
+  recurrence_freq: "weekly" | "monthly" | null;
+  recurrence_weekdays: number[];
+  recurrence_month_days: number[];
+  extra_dates: string[];
+  profile_id: string | null;
+  place_id: string | null;
+  include_in_upcoming: boolean;
+  next_occurrence: string | null;
+  is_event: boolean;
+  reminder_channels: Channel[];
   reminder_intervals: ReminderInterval[];
   cost: number | null;
   poster_image: string | null;
@@ -42,8 +57,9 @@ export interface Notification {
   title: string;
   message: string;
   level: "warning" | "urgent" | "overdue";
-  delivery_channel: "in_app" | "email";
+  delivery_channel: "in_app" | "email" | "push";
   reminder_interval: ReminderInterval | null;
+  occurrence: string | null;
   created_at: string;
   read: boolean;
 }
@@ -57,3 +73,25 @@ export interface PosterExtraction {
   due_date: string | null;
   confidence: number;
 }
+
+export interface Profile { id: string; user_id: string; name: string; heart_color: string; created_at: string }
+
+export interface Place { id: string; user_id: string; name: string; address: string; latitude: number; longitude: number; created_at: string }
+
+export interface Stat {
+  id: string;
+  user_id: string;
+  name: string;
+  icon: IconName;
+  color: string;
+  timer_minutes: number;
+  completions: number;
+  thresholds: number[];
+  timer_started_at: string | null;
+  created_at: string;
+  level: number;
+  progress: number;
+  needed: number;
+}
+
+export interface PushConfig { public_key: string; subscribed: boolean }

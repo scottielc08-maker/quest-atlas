@@ -1,5 +1,17 @@
-import { BookOpen, Car, Flag, Flame, Heart, House, Navigation, Shield, Star, Trophy, Utensils, Zap } from "lucide-react";
+import { Banknote, BookOpen, CalendarClock, Car, Eye, Flag, Flame, Heart, House, Navigation, Shield, Star, Trophy, User, Utensils, Zap } from "lucide-react";
+import type { LucideProps } from "lucide-react";
+import { forwardRef } from "react";
 import type { LucideIcon } from "lucide-react";
+
+/** Mirror-ball silhouette for the Upcoming events category. */
+const DiscoBall = forwardRef<SVGSVGElement, LucideProps>(({ size = 24, ...props }, ref) => (
+  <svg ref={ref} width={size} height={size} viewBox="0 0 24 24" fill="currentColor" {...props} strokeWidth={0}>
+    <rect x="11.25" y="0.5" width="1.5" height="4" rx=".6" />
+    <circle cx="12" cy="13.5" r="9" />
+    <path d="M3.4 11h17.2M3.2 15.5h17.6M5.6 7.2h12.8M6 19.6h12M12 4.5v18M7.6 5.8c-1.9 4.6-1.9 10.8 0 15.4M16.4 5.8c1.9 4.6 1.9 10.8 0 15.4" stroke="#0006" strokeWidth="1.1" fill="none" />
+  </svg>
+));
+DiscoBall.displayName = "DiscoBall";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Category, IconName } from "@/lib/types";
 
@@ -17,12 +29,19 @@ export const iconChoices: Array<{ value: IconName; label: string; Icon: LucideIc
   { value: "compass", label: "Arrow", Icon: Navigation },
   { value: "trophy", label: "Trophy", Icon: Trophy },
   { value: "crosshair", label: "Flag", Icon: Flag },
+  { value: "money", label: "Money", Icon: Banknote },
+  { value: "disco", label: "Disco", Icon: DiscoBall as LucideIcon },
+  { value: "person", label: "Person", Icon: User },
+  { value: "appointment", label: "Appointment", Icon: CalendarClock },
+  { value: "eye", label: "Eye", Icon: Eye },
 ];
 
 const iconFor = (name: IconName | undefined) => (iconChoices.find((choice) => choice.value === name) ?? iconChoices[1]).Icon;
 
 export function Glyph({ name, size = 18 }: { name: IconName | undefined; size?: number }) {
   const Icon = iconFor(name);
+  // Eye and appointment lose their inner detail when filled, so they stay bold outlines.
+  if (name === "eye" || name === "appointment") return <Icon size={size} strokeWidth={2.6} />;
   return <Icon size={size} fill="currentColor" strokeWidth={1.6} />;
 }
 
@@ -38,6 +57,11 @@ const SAFE_DATA_URL = /^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/=]+$/i;
 export function markerHtml(category: Category | undefined, selected: boolean) {
   const color = category?.color ?? "#ff2a85";
   const custom = category?.custom_icon && SAFE_DATA_URL.test(category.custom_icon) ? category.custom_icon : null;
-  const inner = custom ? `<img src="${custom}" alt="" />` : renderToStaticMarkup(<Glyph name={category?.icon} size={20} />);
-  return `<span class="vq-blip${selected ? " vq-blip--selected" : ""}" style="--blip:${color}">${inner}</span>`;
+  const inner = custom ? `<img src="${custom}" alt="" />` : renderToStaticMarkup(<Glyph name={category?.icon} size={14} />);
+  return `<span class="vq-blip${selected ? " vq-blip--selected" : ""}" style="--blip-color:${color}">${inner}</span>`;
+}
+
+/** Saved places use a different blip: a white square with a dark bookmark, so they never read as missions. */
+export function placeMarkerHtml() {
+  return `<span class="vq-place"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M6 2h12a1 1 0 0 1 1 1v19l-7-4.5L5 22V3a1 1 0 0 1 1-1z"/></svg></span>`;
 }

@@ -1,69 +1,115 @@
-import L, { type LatLngBoundsExpression } from "leaflet";
+import maplibregl, { type StyleSpecification } from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useMemo, useRef } from "react";
-import { CircleMarker, MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
-import "leaflet/dist/leaflet.css";
-import { markerHtml } from "@/components/categoryIcons";
-import type { Category, Mission } from "@/lib/types";
+import { markerHtml, placeMarkerHtml } from "@/components/categoryIcons";
+import type { Category, Mission, Place } from "@/lib/types";
 
 export type LatLng = [number, number];
 
 interface MissionMapProps {
   missions: Mission[];
+  places: Place[];
   categories: Category[];
   selectedId: string | null;
   userPosition: LatLng | null;
-  /** Bumped by the parent to fly the map to a point (mission pin or "recenter me"). */
   focus: { point: LatLng; key: number } | null;
   onSelect: (id: string) => void;
+  onSelectPlace: (id: string) => void;
   onMapClick: (latitude: number, longitude: number) => void;
 }
 
-const FALLBACK_CENTER: LatLng = [43.6532, -79.3832];
+const FALLBACK: LatLng = [51.0447, -114.0719];
+const FONT = ["Noto Sans Bold"];
+const road = (classes: string[]) => ["match", ["get", "class"], classes, true, false];
 
-function Controller({ focus, userPosition, missions }: { focus: MissionMapProps["focus"]; userPosition: LatLng | null; missions: Mission[] }) {
-  const map = useMap();
+// GTA-map look: flat grey land, white streets, lavender-cased highways, teal water, green parks, few labels.
+const STYLE: StyleSpecification = {
+  version: 8,
+  glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+  sources: { omt: { type: "vector", url: "https://tiles.openfreemap.org/planet" } },
+  layers: [
+    { id: "land", type: "background", paint: { "background-color": "#c4c9c4" } },
+    { id: "green", type: "fill", source: "omt", "source-layer": "landcover", filter: ["match", ["get", "class"], ["grass", "wood", "farmland"], true, false], paint: { "fill-color": "#6f9f6a", "fill-opacity": 0.85 } },
+    { id: "parks", type: "fill", source: "omt", "source-layer": "park", paint: { "fill-color": "#68a062" } },
+    { id: "sand", type: "fill", source: "omt", "source-layer": "landcover", filter: ["==", ["get", "class"], "sand"], paint: { "fill-color": "#ecd08c" } },
+    { id: "water", type: "fill", source: "omt", "source-layer": "water", paint: { "fill-color": "#1b8db3" } },
+    { id: "rivers", type: "line", source: "omt", "source-layer": "waterway", paint: { "line-color": "#1b8db3", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 1, 16, 5] } },
+    { id: "buildings", type: "fill", source: "omt", "source-layer": "building", minzoom: 14, paint: { "fill-color": "#8f9a92", "fill-opacity": 0.75 } },
+    { id: "minor", type: "line", source: "omt", "source-layer": "transportation", filter: road(["minor", "service", "tertiary", "track"]) as never, layout: { "line-cap": "round" }, paint: { "line-color": "#eceeea", "line-width": ["interpolate", ["linear"], ["zoom"], 12, 0.4, 16, 5] } },
+    { id: "major", type: "line", source: "omt", "source-layer": "transportation", filter: road(["primary", "secondary", "trunk"]) as never, layout: { "line-cap": "round" }, paint: { "line-color": "#f7f7f4", "line-width": ["interpolate", ["linear"], ["zoom"], 9, 0.8, 16, 9] } },
+    { id: "highway-case", type: "line", source: "omt", "source-layer": "transportation", filter: road(["motorway"]) as never, paint: { "line-color": "#a99de0", "line-width": ["interpolate", ["linear"], ["zoom"], 8, 2, 16, 15] } },
+    { id: "highway", type: "line", source: "omt", "source-layer": "transportation", filter: road(["motorway"]) as never, paint: { "line-color": "#f2f1f7", "line-width": ["interpolate", ["linear"], ["zoom"], 8, 1, 16, 10] } },
+    { id: "street-names", type: "symbol", source: "omt", "source-layer": "transportation_name", minzoom: 15, layout: { "symbol-placement": "line", "text-field": ["get", "name"], "text-font": FONT, "text-size": 10 }, paint: { "text-color": "#6b726c", "text-halo-color": "#eceeea", "text-halo-width": 1.2 } },
+    { id: "areas", type: "symbol", source: "omt", "source-layer": "place", filter: ["match", ["get", "class"], ["city", "town", "suburb", "neighbourhood"], true, false], layout: { "text-field": ["upcase", ["get", "name"]], "text-font": FONT, "text-size": ["match", ["get", "class"], ["city", "town"], 18, 11], "text-letter-spacing": 0.04 }, paint: { "text-color": "#ffffff", "text-halo-color": "#2d3230", "text-halo-width": 1.6 } },
+  ],
+};
+
+export default function MissionMap({ missions, places, categories, selectedId, userPosition, focus, onSelect, onSelectPlace, onMapClick }: MissionMapProps) {
+  const container = useRef<HTMLDivElement>(null);
+  const map = useRef<maplibregl.Map | null>(null);
+  const markers = useRef<maplibregl.Marker[]>([]);
+  const userMarker = useRef<maplibregl.Marker | null>(null);
   const framed = useRef(false);
-  useEffect(() => { if (focus) map.flyTo(focus.point, Math.max(map.getZoom(), 15), { duration: 0.7 }); }, [map, focus]);
-  // Frame once on load: the user's spot if known, otherwise every pinned mission.
+  const handlers = useRef({ onSelect, onSelectPlace, onMapClick });
+  handlers.current = { onSelect, onSelectPlace, onMapClick };
+  const categoryById = useMemo(() => new globalThis.Map(categories.map((c) => [c.id, c])), [categories]);
+
   useEffect(() => {
+    if (!container.current) return;
+    const instance = new maplibregl.Map({ container: container.current, style: STYLE, center: [FALLBACK[1], FALLBACK[0]], zoom: 11, attributionControl: { compact: true }, pitchWithRotate: false, dragRotate: false });
+    instance.touchZoomRotate.disableRotation();
+    // Blips shrink as you zoom out so the whole city stays readable.
+    const size = () => container.current?.style.setProperty("--blip", `${Math.round(Math.min(28, Math.max(14, (instance.getZoom() - 8) * 3.2)))}px`);
+    instance.on("zoom", size);
+    size();
+    instance.on("click", (e) => handlers.current.onMapClick(e.lngLat.lat, e.lngLat.lng));
+    map.current = instance;
+    return () => { instance.remove(); map.current = null; };
+  }, []);
+
+  // Sync blips whenever data or selection changes.
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance) return;
+    markers.current.forEach((m) => m.remove());
+    const add = (html: string, lng: number, lat: number, label: string, onClick: () => void, testId: string) => {
+      const el = document.createElement("button");
+      el.className = "vq-marker";
+      el.innerHTML = html;
+      el.title = label;
+      el.dataset.testid = testId;
+      el.addEventListener("click", (event) => { event.stopPropagation(); onClick(); });
+      return new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(instance);
+    };
+    markers.current = [
+      ...places.map((p) => add(placeMarkerHtml(), p.longitude, p.latitude, p.name, () => handlers.current.onSelectPlace(p.id), `map-place-${p.id}`)),
+      ...missions.filter((m) => m.latitude !== null && m.longitude !== null).map((m) => add(markerHtml(categoryById.get(m.category_id ?? ""), m.id === selectedId), m.longitude as number, m.latitude as number, m.title, () => handlers.current.onSelect(m.id), `map-marker-blip-${m.id}`)),
+    ];
+  }, [missions, places, categoryById, selectedId]);
+
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance) return;
+    if (userPosition) {
+      if (!userMarker.current) {
+        const dot = document.createElement("div");
+        dot.className = "vq-me";
+        dot.dataset.testid = "marker-user-location";
+        userMarker.current = new maplibregl.Marker({ element: dot }).setLngLat([userPosition[1], userPosition[0]]).addTo(instance);
+      } else userMarker.current.setLngLat([userPosition[1], userPosition[0]]);
+    }
     if (framed.current) return;
-    if (userPosition) { map.setView(userPosition, 14); framed.current = true; return; }
-    const pins = missions.filter((m) => m.latitude !== null && m.longitude !== null).map((m) => [m.latitude, m.longitude] as LatLng);
-    if (pins.length) { map.fitBounds(pins as LatLngBoundsExpression, { padding: [60, 60], maxZoom: 14 }); framed.current = true; }
-  }, [map, userPosition, missions]);
-  // The map container resizes with the drawer and the phone keyboard; keep tiles filling it.
-  useEffect(() => { const observer = new ResizeObserver(() => map.invalidateSize()); observer.observe(map.getContainer()); return () => observer.disconnect(); }, [map]);
-  return null;
-}
+    if (userPosition) { instance.jumpTo({ center: [userPosition[1], userPosition[0]], zoom: 13 }); framed.current = true; return; }
+    const pins = missions.filter((m) => m.latitude !== null && m.longitude !== null);
+    if (pins.length) {
+      const bounds = new maplibregl.LngLatBounds();
+      pins.forEach((m) => bounds.extend([m.longitude as number, m.latitude as number]));
+      instance.fitBounds(bounds, { padding: 60, maxZoom: 13, duration: 0 });
+      framed.current = true;
+    }
+  }, [userPosition, missions]);
 
-function ClickCapture({ onMapClick }: { onMapClick: MissionMapProps["onMapClick"] }) {
-  useMapEvents({ click: (event) => onMapClick(event.latlng.lat, event.latlng.lng) });
-  return null;
-}
+  useEffect(() => { if (focus && map.current) map.current.flyTo({ center: [focus.point[1], focus.point[0]], zoom: Math.max(map.current.getZoom(), 14.5), duration: 700 }); }, [focus]);
 
-export default function MissionMap({ missions, categories, selectedId, userPosition, focus, onSelect, onMapClick }: MissionMapProps) {
-  const categoryById = useMemo(() => new globalThis.Map(categories.map((category) => [category.id, category])), [categories]);
-  const pinned = missions.filter((mission) => mission.latitude !== null && mission.longitude !== null);
-  return (
-    <div data-testid="map-container-real" className="vq-map h-full w-full">
-      <MapContainer center={userPosition ?? FALLBACK_CENTER} zoom={13} zoomControl={false} className="h-full w-full">
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
-        <Controller focus={focus} userPosition={userPosition} missions={missions} />
-        <ClickCapture onMapClick={onMapClick} />
-        {userPosition && <CircleMarker center={userPosition} radius={9} pathOptions={{ color: "#ffffff", weight: 3, fillColor: "#1d9bf0", fillOpacity: 1 }} />}
-        {pinned.map((mission) => (
-          <Marker
-            key={`${mission.id}-${mission.id === selectedId}-${mission.category_id}`}
-            position={[mission.latitude as number, mission.longitude as number]}
-            icon={L.divIcon({ className: "vq-blip-wrap", html: markerHtml(categoryById.get(mission.category_id ?? ""), mission.id === selectedId), iconSize: [44, 44], iconAnchor: [22, 22] })}
-            eventHandlers={{ click: (event) => { L.DomEvent.stopPropagation(event); onSelect(mission.id); } }}
-            title={mission.title}
-          />
-        ))}
-      </MapContainer>
-    </div>
-  );
+  return <div ref={container} data-testid="map-container-real" className="vq-map h-full w-full" />;
 }

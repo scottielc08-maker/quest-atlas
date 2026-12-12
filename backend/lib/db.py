@@ -23,6 +23,10 @@ INDEXES: dict[str, list[IndexModel]] = {
     "missions": [IndexModel([("id", ASCENDING)], name="mission_id", unique=True), IndexModel([("user_id", ASCENDING), ("due_date", ASCENDING)], name="mission_user_due")],
     "notifications": [IndexModel([("id", ASCENDING)], name="notification_id", unique=True), IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)], name="notification_user_created")],
     "cron_runs": [IndexModel([("id", ASCENDING)], name="cron_run_id", unique=True)],
+    "profiles": [IndexModel([("user_id", ASCENDING)], name="profile_user")],
+    "places": [IndexModel([("user_id", ASCENDING)], name="place_user")],
+    "stats": [IndexModel([("user_id", ASCENDING)], name="stat_user")],
+    "push_subscriptions": [IndexModel([("id", ASCENDING)], name="push_id", unique=True), IndexModel([("user_id", ASCENDING)], name="push_user")],
     "geocode_cache": [IndexModel([("query", ASCENDING)], name="geocode_query", unique=True)],
 }
 

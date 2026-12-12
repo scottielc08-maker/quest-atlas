@@ -2,7 +2,7 @@ import base64
 import json
 import os
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Annotated
 
 import httpx
@@ -12,6 +12,7 @@ from pymongo import ReturnDocument
 
 from clerk_auth import require_user
 from lib.db import db
+from lib.schedule import is_event, next_occurrence
 from models.missions import (
     Category,
     CategoryCreate,
@@ -35,34 +36,79 @@ def _without_id(document: dict | None) -> dict | None:
     return document
 
 
-async def _geocode(location: str, near: tuple[float, float] | None = None) -> tuple[float, float] | None:
-    normalized = " ".join(location.split()).lower()
-    if not normalized:
+def _mission_out(doc: dict) -> Mission:
+    return Mission(**{**_without_id(doc), "next_occurrence": next_occurrence(doc), "is_event": is_event(doc)})
+
+
+COMPUTED = {"next_occurrence", "is_event"}
+
+
+def _tidy_schedule(data: dict) -> None:
+    if "recurrence_weekdays" in data and data["recurrence_weekdays"] is not None:
+        data["recurrence_weekdays"] = sorted({d for d in data["recurrence_weekdays"] if 0 <= d <= 6})
+    if "recurrence_month_days" in data and data["recurrence_month_days"] is not None:
+        data["recurrence_month_days"] = sorted({d for d in data["recurrence_month_days"] if 1 <= d <= 31})
+
+
+async def _check_links(data: dict, user_id: str) -> None:
+    """Profile and saved place must belong to the user; a saved place supplies the pin."""
+    if data.get("profile_id") and not await db.profiles.find_one({"id": data["profile_id"], "user_id": user_id}):
+        raise HTTPException(status_code=400, detail="Profile not found")
+    if data.get("place_id"):
+        place = await db.places.find_one({"id": data["place_id"], "user_id": user_id}, {"_id": 0})
+        if place is None:
+            raise HTTPException(status_code=400, detail="Saved place not found")
+        data["latitude"], data["longitude"] = place["latitude"], place["longitude"]
+        data["location"] = data.get("location") or place.get("address") or place["name"]
+
+
+async def _photon(client: httpx.AsyncClient, location: str, near: tuple[float, float] | None) -> tuple[float, float] | None:
+    # Photon (OSM-based, fuzzy) handles "SE"/"Dr" abbreviations, postal codes and business names far better than Nominatim.
+    params: dict = {"q": location, "limit": 1}
+    if near:
+        params.update({"lat": near[0], "lon": near[1]})
+    response = await client.get("https://photon.komoot.io/api/", params=params, headers={"User-Agent": os.environ.get("NOMINATIM_USER_AGENT", "ViceQuest/1.0")})
+    response.raise_for_status()
+    features = response.json().get("features") or []
+    if not features:
         return None
-    cache_key = f"{normalized}|{round(near[0], 1)},{round(near[1], 1)}" if near else normalized
-    cached = await db.geocode_cache.find_one({"query": cache_key}, {"_id": 0})
-    if cached:
-        return float(cached["latitude"]), float(cached["longitude"])
-    user_agent = os.environ.get("NOMINATIM_USER_AGENT", "ViceQuest/1.0")
+    longitude, latitude = features[0]["geometry"]["coordinates"][:2]
+    return float(latitude), float(longitude)
+
+
+async def _nominatim(client: httpx.AsyncClient, location: str, near: tuple[float, float] | None) -> tuple[float, float] | None:
     base = {"q": location, "format": "jsonv2", "limit": 1}
     attempts = []
     if near:
         lat, lon = near
-        # Search the user's own area first so "Joe's Pizza" resolves to the nearby one.
         attempts.append({**base, "viewbox": f"{lon - 0.6},{lat + 0.6},{lon + 0.6},{lat - 0.6}", "bounded": 1})
     attempts.append(base)
-    try:
-        async with httpx.AsyncClient(timeout=10) as client:
-            for params in attempts:
-                response = await client.get("https://nominatim.openstreetmap.org/search", params=params, headers={"User-Agent": user_agent, "Accept": "application/json"})
-                response.raise_for_status()
-                rows = response.json()
-                if rows:
-                    latitude, longitude = float(rows[0]["lat"]), float(rows[0]["lon"])
-                    await db.geocode_cache.update_one({"query": cache_key}, {"$set": {"query": cache_key, "latitude": latitude, "longitude": longitude}}, upsert=True)
-                    return latitude, longitude
-    except (httpx.HTTPError, KeyError, TypeError, ValueError):
+    for params in attempts:
+        response = await client.get("https://nominatim.openstreetmap.org/search", params=params, headers={"User-Agent": os.environ.get("NOMINATIM_USER_AGENT", "ViceQuest/1.0"), "Accept": "application/json"})
+        response.raise_for_status()
+        rows = response.json()
+        if rows:
+            return float(rows[0]["lat"]), float(rows[0]["lon"])
+    return None
+
+
+async def _geocode(location: str, near: tuple[float, float] | None = None) -> tuple[float, float] | None:
+    normalized = " ".join(location.split()).lower()
+    if not normalized:
         return None
+    cache_key = f"v2|{normalized}|{round(near[0], 1)},{round(near[1], 1)}" if near else f"v2|{normalized}"
+    cached = await db.geocode_cache.find_one({"query": cache_key}, {"_id": 0})
+    if cached:
+        return float(cached["latitude"]), float(cached["longitude"])
+    async with httpx.AsyncClient(timeout=10) as client:
+        for lookup in (_photon, _nominatim):
+            try:
+                point = await lookup(client, location, near)
+            except (httpx.HTTPError, KeyError, TypeError, ValueError, IndexError):
+                point = None
+            if point:
+                await db.geocode_cache.update_one({"query": cache_key}, {"$set": {"query": cache_key, "latitude": point[0], "longitude": point[1]}}, upsert=True)
+                return point
     return None
 
 
@@ -124,7 +170,7 @@ async def list_missions(user: CurrentUser):
         fields = {"latitude": point[0], "longitude": point[1]} if point else {"geocode_failed": True}
         await db.missions.update_one({"id": missing["id"]}, {"$set": fields})
         missing.update(fields)
-    return [Mission(**_without_id(doc)) for doc in docs]
+    return [_mission_out(doc) for doc in docs]
 
 
 @router.post("/missions", response_model=Mission)
@@ -135,20 +181,25 @@ async def create_mission(body: MissionCreate, user: CurrentUser):
         if category_doc is None:
             raise HTTPException(status_code=400, detail="Section not found")
         category = Category(**category_doc)
-    data = body.model_dump()
+    data = body.model_dump(exclude=COMPUTED)
     data["category_id"] = category.id if category else None
+    _tidy_schedule(data)
+    await _check_links(data, user["user_id"])
     if body.location and (body.latitude is None or body.longitude is None):
         point = await _geocode(body.location, _near(body.near_latitude, body.near_longitude))
         if point:
             data["latitude"], data["longitude"] = point
     mission = Mission(**data, user_id=user["user_id"])
-    await db.missions.insert_one(mission.model_dump())
-    return mission
+    stored = mission.model_dump(exclude=COMPUTED)
+    await db.missions.insert_one(stored)
+    return _mission_out(stored)
 
 
 @router.patch("/missions/{mission_id}", response_model=Mission)
 async def update_mission(mission_id: str, body: MissionPatch, user: CurrentUser):
     changes = body.model_dump(exclude_unset=True)
+    _tidy_schedule(changes)
+    await _check_links(changes, user["user_id"])
     if changes.get("category_id"):
         if await db.categories.find_one({"id": changes["category_id"], "user_id": user["user_id"]}) is None:
             raise HTTPException(status_code=400, detail="Section not found")
@@ -158,11 +209,14 @@ async def update_mission(mission_id: str, body: MissionPatch, user: CurrentUser)
             changes["latitude"], changes["longitude"] = point
     if "latitude" in changes or "location" in changes:
         changes["geocode_failed"] = False
-    changes["updated_at"] = datetime.utcnow()
+    changes["updated_at"] = datetime.now(timezone.utc)
     updated = await db.missions.find_one_and_update({"id": mission_id, "user_id": user["user_id"]}, {"$set": changes}, projection={"_id": 0}, return_document=ReturnDocument.AFTER)
     if updated is None:
         raise HTTPException(status_code=404, detail="Mission not found")
-    return Mission(**updated)
+    if any(key in changes for key in ("due_date", "end_date", "schedule_type", "recurrence_freq", "recurrence_weekdays", "recurrence_month_days", "extra_dates")):
+        # Rescheduled: let every reminder fire again for the new dates.
+        await db.notifications.delete_many({"user_id": user["user_id"], "mission_id": mission_id, "occurrence": {"$ne": None}})
+    return _mission_out(updated)
 
 
 @router.delete("/missions/{mission_id}", status_code=204)

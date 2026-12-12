@@ -17,8 +17,10 @@ UtcDatetime = Annotated[datetime, AfterValidator(_as_utc)]
 
 Priority = Literal["low", "medium", "high", "critical"]
 MissionStatus = Literal["active", "pending", "completed"]
-IconName = Literal["heart", "star", "house", "food", "flame", "zap", "shield", "car", "book", "compass", "trophy", "crosshair"]
+IconName = Literal["heart", "star", "house", "food", "flame", "zap", "shield", "car", "book", "compass", "trophy", "crosshair", "money", "disco", "person", "appointment", "eye"]
 ReminderInterval = Literal["at_deadline", "15m", "1h", "6h", "1d", "3d", "1w"]
+ScheduleType = Literal["single", "recurring", "multiple"]
+Channel = Literal["email", "push"]
 
 
 class CategoryCreate(BaseModel):
@@ -53,7 +55,18 @@ class MissionCreate(BaseModel):
     priority: Priority = "medium"
     status: MissionStatus = "active"
     due_date: UtcDatetime | None = None
-    reminder_channels: list[Literal["email"]] = Field(default_factory=list)
+    end_date: UtcDatetime | None = None
+    all_day: bool = False
+    timezone: str = Field(default="UTC", max_length=64)
+    schedule_type: ScheduleType = "single"
+    recurrence_freq: Literal["weekly", "monthly"] | None = None
+    recurrence_weekdays: list[int] = Field(default_factory=list)  # 0 = Monday
+    recurrence_month_days: list[int] = Field(default_factory=list)
+    extra_dates: list[UtcDatetime] = Field(default_factory=list, max_length=60)
+    profile_id: str | None = None
+    place_id: str | None = None
+    include_in_upcoming: bool = True
+    reminder_channels: list[Channel] = Field(default_factory=list)
     reminder_intervals: list[ReminderInterval] = Field(default_factory=list)
     cost: float | None = Field(default=None, ge=0, le=1_000_000)
     poster_image: str | None = None
@@ -65,6 +78,9 @@ class MissionCreate(BaseModel):
 class Mission(MissionCreate):
     id: str = Field(default_factory=lambda: str(uuid4()))
     user_id: str
+    # Computed on read, never stored.
+    next_occurrence: UtcDatetime | None = None
+    is_event: bool = False
     created_at: UtcDatetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: UtcDatetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -81,7 +97,18 @@ class MissionPatch(BaseModel):
     priority: Priority | None = None
     status: MissionStatus | None = None
     due_date: UtcDatetime | None = None
-    reminder_channels: list[Literal["email"]] | None = None
+    end_date: UtcDatetime | None = None
+    all_day: bool | None = None
+    timezone: str | None = Field(default=None, max_length=64)
+    schedule_type: ScheduleType | None = None
+    recurrence_freq: Literal["weekly", "monthly"] | None = None
+    recurrence_weekdays: list[int] | None = None
+    recurrence_month_days: list[int] | None = None
+    extra_dates: list[UtcDatetime] | None = Field(default=None, max_length=60)
+    profile_id: str | None = None
+    place_id: str | None = None
+    include_in_upcoming: bool | None = None
+    reminder_channels: list[Channel] | None = None
     reminder_intervals: list[ReminderInterval] | None = None
     cost: float | None = Field(default=None, ge=0, le=1_000_000)
     poster_image: str | None = None
@@ -96,8 +123,9 @@ class Notification(BaseModel):
     title: str
     message: str
     level: Literal["warning", "urgent", "overdue"] = "warning"
-    delivery_channel: Literal["in_app", "email"] = "in_app"
+    delivery_channel: Literal["in_app", "email", "push"] = "in_app"
     reminder_interval: ReminderInterval | None = None
+    occurrence: UtcDatetime | None = None
     created_at: UtcDatetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     read: bool = False
 
