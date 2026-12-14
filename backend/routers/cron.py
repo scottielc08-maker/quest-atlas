@@ -58,29 +58,29 @@ async def _create_due_notifications() -> None:
         upcoming = occurrences(mission, now - timedelta(seconds=GRACE), now + timedelta(days=8))
         if not upcoming:
             continue
-        occurrence = upcoming[0]
-        remaining = (occurrence - now).total_seconds()
         category = await db.categories.find_one({"id": mission.get("category_id"), "user_id": mission["user_id"]}, {"_id": 0}) or {}
         profile = await db.profiles.find_one({"id": mission.get("profile_id"), "user_id": mission["user_id"]}, {"_id": 0}) if mission.get("profile_id") else None
-        date, time = local_label(occurrence, mission.get("timezone"), mission.get("all_day", False))
-        for interval in mission.get("reminder_intervals", []):
-            threshold = INTERVAL_SECONDS.get(interval)
-            # Fire once the reminder time has passed; the grace window recovers late or skipped cron ticks.
-            if threshold is None or not (threshold - GRACE < remaining <= threshold):
-                continue
-            message = _casual_message(mission["title"], category.get("name", "general"), interval, date, time, mission.get("cost"), profile["name"] if profile else None)
-            channels = ["in_app"] + [c for c in mission.get("reminder_channels", []) if c in ("email", "push")]
-            for channel in channels:
-                key = {"mission_id": mission["id"], "reminder_interval": interval, "delivery_channel": channel, "occurrence": occurrence}
-                if await db.notifications.find_one(key):
-                    continue
-                delivered = True
-                if channel == "email":
-                    delivered = bool(await send_deadline_email(user_id=mission["user_id"], mission_title=mission["title"], category_name=category.get("name", "General"), message=message, due_label=f"{date} at {time}"))
-                elif channel == "push":
-                    delivered = await send_push(mission["user_id"], mission["title"], message, f"vq-{mission['id']}-{interval}") > 0
-                if delivered:
-                    await db.notifications.insert_one(Notification(user_id=mission["user_id"], mission_id=mission["id"], title=mission["title"], message=message, level="urgent" if threshold <= 3600 else "warning", delivery_channel=channel, reminder_interval=interval, occurrence=occurrence).model_dump())
+        for occurrence in upcoming:
+          remaining = (occurrence - now).total_seconds()
+          date, time = local_label(occurrence, mission.get("timezone"), mission.get("all_day", False))
+          for interval in mission.get("reminder_intervals", []):
+              threshold = INTERVAL_SECONDS.get(interval)
+              # Fire once the reminder time has passed; the grace window recovers late or skipped cron ticks.
+              if threshold is None or not (threshold - GRACE < remaining <= threshold):
+                  continue
+              message = _casual_message(mission["title"], category.get("name", "general"), interval, date, time, mission.get("cost"), profile["name"] if profile else None)
+              channels = ["in_app"] + [c for c in mission.get("reminder_channels", []) if c in ("email", "push")]
+              for channel in channels:
+                  key = {"mission_id": mission["id"], "reminder_interval": interval, "delivery_channel": channel, "occurrence": occurrence}
+                  if await db.notifications.find_one(key):
+                      continue
+                  delivered = True
+                  if channel == "email":
+                      delivered = bool(await send_deadline_email(user_id=mission["user_id"], mission_title=mission["title"], category_name=category.get("name", "General"), message=message, due_label=f"{date} at {time}"))
+                  elif channel == "push":
+                      delivered = await send_push(mission["user_id"], mission["title"], message, f"vq-{mission['id']}-{interval}") > 0
+                  if delivered:
+                      await db.notifications.insert_one(Notification(user_id=mission["user_id"], mission_id=mission["id"], title=mission["title"], message=message, level="urgent" if threshold <= 3600 else "warning", delivery_channel=channel, reminder_interval=interval, occurrence=occurrence).model_dump())
 
 
 @router.post("/cron/reminders")

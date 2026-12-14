@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Bookmark, Check, Heart, ImagePlus, LocateFixed, MapPin, Plus, X } from "lucide-react";
+import { Bookmark, Check, Heart, ImagePlus, MapPin, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { apiPatch, apiPost } from "@/lib/api";
@@ -11,20 +11,30 @@ export interface MissionDraft {
   priority: Priority; date: string; start_time: string; end_time: string; schedule_type: ScheduleType; recurrence_freq: "weekly" | "monthly";
   recurrence_weekdays: number[]; recurrence_month_days: number[]; extra_dates: string[]; cost: string; profile_id: string;
   include_in_upcoming: boolean; reminder_channels: Channel[]; reminder_intervals: ReminderInterval[];
+  is_deadline: boolean; reminders_touched: boolean;
 }
 
-export const emptyDraft: MissionDraft = { title: "", description: "", category_id: "", location: "", latitude: null, longitude: null, place_id: "", priority: "medium", date: "", start_time: "", end_time: "", schedule_type: "single", recurrence_freq: "weekly", recurrence_weekdays: [], recurrence_month_days: [], extra_dates: [], cost: "", profile_id: "", include_in_upcoming: true, reminder_channels: [], reminder_intervals: [] };
+export const emptyDraft: MissionDraft = { title: "", description: "", category_id: "", location: "", latitude: null, longitude: null, place_id: "", priority: "medium", date: "", start_time: "", end_time: "", schedule_type: "single", recurrence_freq: "weekly", recurrence_weekdays: [], recurrence_month_days: [], extra_dates: [], cost: "", profile_id: "", include_in_upcoming: true, reminder_channels: [], reminder_intervals: [], is_deadline: false, reminders_touched: false };
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const hm = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const toIso = (date: string, time: string) => new Date(`${date}T${time || "00:00"}`).toISOString();
+const localDateTime = (iso: string) => { const x = new Date(iso); return `${ymd(x)}T${hm(x)}`; };
+
+/** Reminders are on by default: 3 days before an event, 1 week before a deadline — until the user changes them. */
+export function effectiveReminders(d: MissionDraft): { channels: Channel[]; intervals: ReminderInterval[] } {
+  if (d.reminders_touched) return { channels: d.reminder_channels, intervals: d.reminder_intervals };
+  if (!(d.date || d.start_time || d.end_time)) return { channels: [], intervals: [] };
+  return { channels: ["push", "email"], intervals: [d.is_deadline ? "1w" : "3d"] };
+}
 
 /** A mission with a date or a start/end time is an event; otherwise it's a regular mission. */
 export function draftToPayload(d: MissionDraft) {
-  const isEvent = Boolean(d.date || d.start_time || d.end_time);
+  const hasDate = Boolean(d.date || d.start_time || d.end_time);
+  const isEvent = hasDate && !d.is_deadline;
   const date = d.date || ymd(new Date());
-  const start = isEvent ? toIso(date, d.start_time) : null;
+  const start = hasDate ? toIso(date, d.is_deadline ? d.start_time || "23:59" : d.start_time) : null;
   let end: string | null = null;
   if (isEvent && d.end_time) {
     const endDate = new Date(`${date}T${d.end_time}`);
@@ -34,12 +44,12 @@ export function draftToPayload(d: MissionDraft) {
   const cost = d.cost.trim() === "" ? null : Number(d.cost.replace(/[^0-9.]/g, ""));
   return {
     title: d.title.trim(), description: d.description, category_id: d.category_id || null, location: d.location, latitude: d.latitude, longitude: d.longitude, place_id: d.place_id || null,
-    priority: d.priority, due_date: start, end_date: end, all_day: isEvent && !d.start_time, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    priority: d.priority, due_date: start, end_date: end, all_day: isEvent && !d.start_time, is_deadline: hasDate && d.is_deadline, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
     schedule_type: isEvent ? d.schedule_type : "single", recurrence_freq: isEvent && d.schedule_type === "recurring" ? d.recurrence_freq : null,
     recurrence_weekdays: d.recurrence_weekdays, recurrence_month_days: d.recurrence_month_days,
-    extra_dates: isEvent && d.schedule_type === "multiple" ? d.extra_dates.filter(Boolean).map((x) => toIso(x, d.start_time)) : [],
+    extra_dates: isEvent && d.schedule_type === "multiple" ? d.extra_dates.filter(Boolean).map((x) => new Date(x).toISOString()) : [],
     cost: cost !== null && Number.isFinite(cost) ? cost : null, profile_id: d.profile_id || null, include_in_upcoming: d.include_in_upcoming,
-    reminder_channels: isEvent ? d.reminder_channels : [], reminder_intervals: isEvent ? d.reminder_intervals : [],
+    reminder_channels: hasDate ? effectiveReminders(d).channels : [], reminder_intervals: hasDate ? effectiveReminders(d).intervals : [],
   };
 }
 
@@ -49,13 +59,13 @@ export function missionToDraft(m: Mission): MissionDraft {
     title: m.title, description: m.description, category_id: m.category_id ?? "", location: m.location, latitude: m.latitude, longitude: m.longitude, place_id: m.place_id ?? "",
     priority: m.priority, date: start ? ymd(start) : "", start_time: start && !m.all_day ? hm(start) : "", end_time: m.end_date ? hm(new Date(m.end_date)) : "",
     schedule_type: m.schedule_type, recurrence_freq: m.recurrence_freq ?? "weekly", recurrence_weekdays: m.recurrence_weekdays, recurrence_month_days: m.recurrence_month_days,
-    extra_dates: m.extra_dates.map((x) => ymd(new Date(x))), cost: m.cost === null ? "" : String(m.cost), profile_id: m.profile_id ?? "", include_in_upcoming: m.include_in_upcoming,
-    reminder_channels: m.reminder_channels, reminder_intervals: m.reminder_intervals,
+    extra_dates: m.extra_dates.map(localDateTime), cost: m.cost === null ? "" : String(m.cost), profile_id: m.profile_id ?? "", include_in_upcoming: m.include_in_upcoming,
+    reminder_channels: m.reminder_channels, reminder_intervals: m.reminder_intervals, is_deadline: m.is_deadline, reminders_touched: true,
   };
 }
 
 const reminderChoices: Array<{ value: ReminderInterval; label: string }> = [{ value: "at_deadline", label: "When it starts" }, { value: "15m", label: "15 min prior" }, { value: "1h", label: "1 hour prior" }, { value: "6h", label: "6 hours prior" }, { value: "1d", label: "1 day prior" }, { value: "3d", label: "3 days prior" }, { value: "1w", label: "1 week prior" }];
-const priorities: Array<{ value: Priority; label: string; color: string }> = [{ value: "low", label: "Chill", color: "#7cc4ff" }, { value: "medium", label: "Normal", color: "#7fd6c2" }, { value: "high", label: "High", color: "#ffb35c" }, { value: "critical", label: "Critical", color: "#ff5c8a" }];
+const priorities: Array<{ value: Priority; label: string; color: string }> = [{ value: "medium", label: "Standard", color: "#7fd6c2" }, { value: "high", label: "High", color: "#ffb35c" }, { value: "critical", label: "Critical", color: "#ff5c8a" }];
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const field = "mt-1.5 h-12 w-full rounded-2xl border border-white/15 bg-white/10 px-4 text-base text-white placeholder:text-slate-400 outline-none transition-colors focus:border-[#ff7ab0] focus:bg-white/15";
 const lbl = "block text-[11px] font-bold uppercase tracking-[.12em] text-slate-300";
@@ -63,22 +73,25 @@ const chip = (on: boolean) => `rounded-full px-3.5 py-2 text-sm font-semibold tr
 
 interface Props {
   draft: MissionDraft; setDraft: (d: MissionDraft) => void; categories: Category[]; profiles: Profile[]; places: Place[]; email: string; editing: boolean; pending: boolean;
-  userPosition: [number, number] | null; pushReady: boolean; onUseMyLocation: () => void; onClose: () => void; onSave: () => void; onOpenScanner: () => void;
+  pushReady: boolean; onClose: () => void; onSave: () => void; onOpenScanner: () => void;
 }
 
-export default function MissionForm({ draft: d, setDraft, categories, profiles, places, email, editing, pending, userPosition, pushReady, onUseMyLocation, onClose, onSave, onOpenScanner }: Props) {
+export default function MissionForm({ draft: d, setDraft, categories, profiles, places, email, editing, pending, pushReady, onClose, onSave, onOpenScanner }: Props) {
   const queryClient = useQueryClient();
   const [newPerson, setNewPerson] = useState<{ name: string; heart_color: string } | null>(null);
   const set = (patch: Partial<MissionDraft>) => setDraft({ ...d, ...patch });
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
-  const isEvent = Boolean(d.date || d.start_time || d.end_time);
+  const hasDate = Boolean(d.date || d.start_time || d.end_time);
+  const isEvent = hasDate && !d.is_deadline;
+  const rem = effectiveReminders(d);
+  const setRem = (channels: Channel[], intervals: ReminderInterval[]) => set({ reminders_touched: true, reminder_channels: channels, reminder_intervals: intervals });
   const addPerson = useMutation({ mutationFn: () => apiPost<Profile>("/profiles", newPerson), onSuccess: (p) => { void queryClient.invalidateQueries({ queryKey: ["profiles"] }); set({ profile_id: p.id }); setNewPerson(null); }, onError: () => toast.error("Couldn't add that person") });
   const recolor = (p: Profile, heart_color: string) => void apiPatch<Profile>(`/profiles/${p.id}`, { heart_color }).then(() => queryClient.invalidateQueries({ queryKey: ["profiles"] }));
   const togglePush = async () => {
-    if (d.reminder_channels.includes("push")) return set({ reminder_channels: d.reminder_channels.filter((c) => c !== "push") });
+    if (rem.channels.includes("push")) return setRem(rem.channels.filter((c) => c !== "push"), rem.intervals);
     try {
       if (!pushReady) { await enablePush(); void queryClient.invalidateQueries({ queryKey: ["push"] }); toast.success("Phone notifications on"); }
-      set({ reminder_channels: [...d.reminder_channels, "push"], reminder_intervals: d.reminder_intervals.length ? d.reminder_intervals : ["1d"] });
+      setRem([...rem.channels, "push"], rem.intervals.length ? rem.intervals : [d.is_deadline ? "1w" : "3d"]);
     } catch (e) { toast.error(e instanceof Error ? e.message : "Couldn't turn on notifications"); }
   };
   const profile = profiles.find((p) => p.id === d.profile_id);
@@ -92,7 +105,7 @@ export default function MissionForm({ draft: d, setDraft, categories, profiles, 
 
       <div><span className={lbl}>Priority</span><div data-testid="priority-pills" className="mt-2 flex flex-wrap gap-2">{priorities.map((p) => <button key={p.value} data-testid={`priority-${p.value}`} onClick={() => set({ priority: p.value })} className="rounded-full px-4 py-2 text-sm font-bold transition-transform active:scale-95" style={d.priority === p.value ? { backgroundColor: p.color, color: "#1f2435" } : { backgroundColor: "#ffffff1a", color: "#e2e8f0" }}>{p.label}</button>)}</div></div>
 
-      <div className="grid grid-cols-2 gap-3"><label className={lbl}>Category<select data-testid="select-mission-category" value={d.category_id} onChange={(e) => set({ category_id: e.target.value })} className={field}><option value="">General</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label className={lbl}>Cost<input data-testid="input-mission-cost" inputMode="decimal" value={d.cost} onChange={(e) => set({ cost: e.target.value })} placeholder="$0" className={field} /></label></div>
+      <div className="grid grid-cols-2 gap-3"><label className={lbl}>Category<select data-testid="select-mission-category" value={d.category_id} onChange={(e) => set({ category_id: e.target.value })} className={field}>{!categories.some((c) => c.name.toLowerCase() === "general") && <option value="">General</option>}{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label className={lbl}>Cost<input data-testid="input-mission-cost" inputMode="decimal" value={d.cost} onChange={(e) => set({ cost: e.target.value })} placeholder="$0" className={field} /></label></div>
 
       <div><span className={lbl}>Who's it for?</span><div data-testid="profile-picker" className="mt-2 flex flex-wrap items-center gap-2">
         <button data-testid="profile-none" onClick={() => set({ profile_id: "" })} className={chip(!d.profile_id)}>Just me</button>
@@ -105,31 +118,30 @@ export default function MissionForm({ draft: d, setDraft, categories, profiles, 
 
       <div><label className={lbl}>Location<input data-testid="input-mission-location" value={d.location} onChange={(e) => set({ location: e.target.value, latitude: null, longitude: null, place_id: "" })} placeholder="Address or place name" className={field} /></label>
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <button data-testid="btn-use-my-location" onClick={onUseMyLocation} disabled={!userPosition} className="flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-2 text-sm font-semibold text-[#8cc8ff] disabled:opacity-40"><LocateFixed size={14} /> My location</button>
           {places.length > 0 && <select data-testid="select-saved-place" value={d.place_id} onChange={(e) => { const p = places.find((x) => x.id === e.target.value); set(p ? { place_id: p.id, location: p.address || p.name, latitude: p.latitude, longitude: p.longitude } : { place_id: "" }); }} className="h-9 rounded-full bg-white/10 px-3 text-sm text-slate-100 outline-none"><option value="">Saved places…</option>{places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
           {d.latitude !== null && <span data-testid="mission-coordinate-attached" className="flex items-center gap-1 text-xs font-semibold text-emerald-300">{d.place_id ? <Bookmark size={12} /> : <MapPin size={12} />} Pin set</span>}
         </div></div>
 
       <div className="rounded-3xl bg-white/[.07] p-4">
-        <span className={lbl}>When <span className="normal-case tracking-normal text-slate-400">— adding a date or time makes this an event</span></span>
-        <label className="mt-2 block text-[11px] text-slate-300">Date<input data-testid="input-mission-date" type="date" value={d.date} onChange={(e) => set({ date: e.target.value })} className={`${field} text-sm`} /></label><div className="mt-2 grid grid-cols-2 gap-2"><label className="text-[11px] text-slate-300">Start<input data-testid="input-mission-start" type="time" value={d.start_time} onChange={(e) => set({ start_time: e.target.value })} className={`${field} px-2 text-sm`} /></label><label className="text-[11px] text-slate-300">End<input data-testid="input-mission-end" type="time" value={d.end_time} onChange={(e) => set({ end_time: e.target.value })} className={`${field} px-2 text-sm`} /></label></div>
+        <div className="flex items-center justify-between gap-2"><span className={lbl}>When</span><div className="flex gap-1.5"><button data-testid="when-event" onClick={() => set({ is_deadline: false })} className={chip(!d.is_deadline)}>Event</button><button data-testid="when-deadline" onClick={() => set({ is_deadline: true, schedule_type: "single", end_time: "" })} className={chip(d.is_deadline)}>Deadline</button></div></div><p className="mt-1 text-xs text-slate-400">{d.is_deadline ? "A due-by date — stays a regular mission." : "Adding a date or time makes this an event."}</p>
+        <label className="mt-2 block text-[11px] text-slate-300">Date<input data-testid="input-mission-date" type="date" value={d.date} onChange={(e) => set({ date: e.target.value })} className={`${field} text-sm`} /></label><div className="mt-2 grid grid-cols-2 gap-2"><label className="text-[11px] text-slate-300">{d.is_deadline ? "Due by (optional)" : "Start"}<input data-testid="input-mission-start" type="time" value={d.start_time} onChange={(e) => set({ start_time: e.target.value })} className={`${field} px-2 text-sm`} /></label>{!d.is_deadline && <label className="text-[11px] text-slate-300">End<input data-testid="input-mission-end" type="time" value={d.end_time} onChange={(e) => set({ end_time: e.target.value })} className={`${field} px-2 text-sm`} /></label>}</div>
         {isEvent && <>
           <div className="mt-3 flex gap-2">{(["single", "recurring", "multiple"] as ScheduleType[]).map((t) => <button key={t} data-testid={`schedule-${t}`} onClick={() => set({ schedule_type: t })} className={chip(d.schedule_type === t)}>{t === "single" ? "One time" : t === "recurring" ? "Repeats" : "Several dates"}</button>)}</div>
           {d.schedule_type === "recurring" && <div className="mt-3"><div className="flex gap-2">{(["weekly", "monthly"] as const).map((f) => <button key={f} data-testid={`recurrence-${f}`} onClick={() => set({ recurrence_freq: f })} className={chip(d.recurrence_freq === f)}>{f === "weekly" ? "Weekly" : "Monthly"}</button>)}</div>
             {d.recurrence_freq === "weekly" ? <div data-testid="weekday-picker" className="mt-2 flex flex-wrap gap-1.5">{weekdays.map((w, i) => <button key={w} data-testid={`weekday-${i}`} onClick={() => set({ recurrence_weekdays: toggle(d.recurrence_weekdays, i) })} className={`h-10 w-11 rounded-xl text-sm font-bold ${d.recurrence_weekdays.includes(i) ? "bg-[#ff7ab0] text-[#2f1a26]" : "bg-white/10 text-slate-200"}`}>{w}</button>)}</div>
               : <div data-testid="monthday-picker" className="mt-2 grid grid-cols-7 gap-1.5">{Array.from({ length: 31 }, (_, i) => i + 1).map((n) => <button key={n} data-testid={`monthday-${n}`} onClick={() => set({ recurrence_month_days: toggle(d.recurrence_month_days, n) })} className={`h-9 rounded-lg text-sm font-semibold ${d.recurrence_month_days.includes(n) ? "bg-[#ff7ab0] text-[#2f1a26]" : "bg-white/10 text-slate-200"}`}>{n}</button>)}</div>}
             <p className="mt-2 text-xs text-slate-400">Starts from the date above (today if blank).</p></div>}
-          {d.schedule_type === "multiple" && <div data-testid="extra-dates" className="mt-3 space-y-2"><p className="text-xs text-slate-400">The date above plus:</p>{d.extra_dates.map((x, i) => <div key={i} className="flex gap-2"><input data-testid={`input-extra-date-${i}`} type="date" value={x} onChange={(e) => set({ extra_dates: d.extra_dates.map((v, j) => (j === i ? e.target.value : v)) })} className={`${field} mt-0`} /><button data-testid={`remove-extra-date-${i}`} onClick={() => set({ extra_dates: d.extra_dates.filter((_, j) => j !== i) })} className="grid w-12 place-items-center rounded-2xl bg-white/10"><X size={16} /></button></div>)}<button data-testid="btn-add-extra-date" onClick={() => set({ extra_dates: [...d.extra_dates, ""] })} className="flex items-center gap-1 rounded-full bg-white/10 px-3 py-2 text-sm text-slate-200"><Plus size={14} /> Add date</button></div>}
+          {d.schedule_type === "multiple" && <div data-testid="extra-dates" className="mt-3 space-y-2"><p className="text-xs text-slate-400">The date and time above, plus these (each with its own time):</p>{d.extra_dates.map((x, i) => <div key={i} className="flex gap-2"><input data-testid={`input-extra-date-${i}`} type="datetime-local" value={x} onChange={(e) => set({ extra_dates: d.extra_dates.map((v, j) => (j === i ? e.target.value : v)) })} className={`${field} mt-0 min-w-0 text-sm`} /><button data-testid={`remove-extra-date-${i}`} onClick={() => set({ extra_dates: d.extra_dates.filter((_, j) => j !== i) })} className="grid w-12 place-items-center rounded-2xl bg-white/10"><X size={16} /></button></div>)}<button data-testid="btn-add-extra-date" onClick={() => set({ extra_dates: [...d.extra_dates, ""] })} className="flex items-center gap-1 rounded-full bg-white/10 px-3 py-2 text-sm text-slate-200"><Plus size={14} /> Add date</button></div>}
           <label className="mt-3 flex items-center gap-2 text-sm text-slate-200"><input data-testid="checkbox-include-upcoming" type="checkbox" checked={d.include_in_upcoming} onChange={(e) => set({ include_in_upcoming: e.target.checked })} className="h-4 w-4 accent-[#ff7ab0]" /> Show in Upcoming events</label>
         </>}
       </div>
 
-      <div className={`rounded-3xl bg-white/[.07] p-4 ${isEvent ? "" : "opacity-50"}`}>
+      <div className={`rounded-3xl bg-white/[.07] p-4 ${hasDate ? "" : "opacity-50"}`}>
         <span className={lbl}>Receive message</span>
-        {!isEvent ? <p className="mt-1 text-xs text-slate-400">Add a date or time to get reminders.</p> : <>
-          <div className="mt-2 flex flex-wrap gap-2"><button data-testid="checkbox-reminder-push" onClick={() => void togglePush()} className={chip(d.reminder_channels.includes("push"))}>📱 Phone pop-up</button><button data-testid="checkbox-reminder-email" onClick={() => set({ reminder_channels: toggle(d.reminder_channels, "email" as Channel), reminder_intervals: d.reminder_intervals.length ? d.reminder_intervals : ["1d"] })} className={chip(d.reminder_channels.includes("email"))}>✉️ Email</button></div>
-          {d.reminder_channels.includes("email") && <p data-testid="reminder-account-email" className="mt-1.5 text-xs text-slate-400">Emails go to {email}</p>}
-          {d.reminder_channels.length > 0 && <div data-testid="reminder-interval-menu" className="mt-3 flex flex-wrap gap-2">{reminderChoices.map((r) => <button key={r.value} data-testid={`checkbox-interval-${r.value}`} onClick={() => set({ reminder_intervals: toggle(d.reminder_intervals, r.value) })} className={chip(d.reminder_intervals.includes(r.value))}>{r.label}</button>)}</div>}
+        {!hasDate ? <p className="mt-1 text-xs text-slate-400">Add a date, time or deadline to get reminders.</p> : <>
+          <div className="mt-2 flex flex-wrap gap-2"><button data-testid="checkbox-reminder-push" onClick={() => void togglePush()} className={chip(rem.channels.includes("push"))}>📱 Phone pop-up</button><button data-testid="checkbox-reminder-email" onClick={() => setRem(toggle(rem.channels, "email" as Channel), rem.intervals.length ? rem.intervals : [d.is_deadline ? "1w" : "3d"])} className={chip(rem.channels.includes("email"))}>✉️ Email</button></div>
+          {rem.channels.includes("email") && <p data-testid="reminder-account-email" className="mt-1.5 text-xs text-slate-400">Emails go to {email}</p>}
+          {rem.channels.length > 0 && <div data-testid="reminder-interval-menu" className="mt-3 flex flex-wrap gap-2">{reminderChoices.map((r) => <button key={r.value} data-testid={`checkbox-interval-${r.value}`} onClick={() => setRem(rem.channels, toggle(rem.intervals, r.value))} className={chip(rem.intervals.includes(r.value))}>{r.label}</button>)}</div>}
         </>}
       </div>
     </div>

@@ -62,6 +62,7 @@ export function markerHtml(category: Category | undefined, selected: boolean) {
 }
 
 /** Saved places use a different blip: a white square with a dark bookmark, so they never read as missions. */
-export function placeMarkerHtml() {
-  return `<span class="vq-place"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M6 2h12a1 1 0 0 1 1 1v19l-7-4.5L5 22V3a1 1 0 0 1 1-1z"/></svg></span>`;
+export function placeMarkerHtml(color: string, ring: string | null) {
+  const safe = (c: string | null) => (c && /^#[0-9a-f]{6}$/i.test(c) ? c : null);
+  return `<span class="vq-place${ring ? " vq-place--ring" : ""}" style="background:${safe(color) ?? "#fff"};--ring:${safe(ring) ?? "transparent"}"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M6 2h12a1 1 0 0 1 1 1v19l-7-4.5L5 22V3a1 1 0 0 1 1-1z"/></svg></span>`;
 }

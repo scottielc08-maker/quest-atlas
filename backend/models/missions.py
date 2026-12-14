@@ -66,6 +66,7 @@ class MissionCreate(BaseModel):
     profile_id: str | None = None
     place_id: str | None = None
     include_in_upcoming: bool = True
+    is_deadline: bool = False  # a "due by" date: a regular mission, not an event
     reminder_channels: list[Channel] = Field(default_factory=list)
     reminder_intervals: list[ReminderInterval] = Field(default_factory=list)
     cost: float | None = Field(default=None, ge=0, le=1_000_000)
@@ -108,6 +109,7 @@ class MissionPatch(BaseModel):
     profile_id: str | None = None
     place_id: str | None = None
     include_in_upcoming: bool | None = None
+    is_deadline: bool | None = None
     reminder_channels: list[Channel] | None = None
     reminder_intervals: list[ReminderInterval] | None = None
     cost: float | None = Field(default=None, ge=0, le=1_000_000)
@@ -140,5 +142,8 @@ class PosterExtraction(BaseModel):
     location: str = ""
     event_type: str = ""
     cost: float | None = None
+    date: str = ""  # YYYY-MM-DD as printed on the poster
+    start_time: str = ""  # HH:MM 24h local
+    end_time: str = ""
     due_date: UtcDatetime | None = None
     confidence: float = Field(default=0, ge=0, le=1)

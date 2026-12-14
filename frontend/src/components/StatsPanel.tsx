@@ -8,13 +8,24 @@ import type { IconName, Stat } from "@/lib/types";
 
 const timerEnd = (s: Stat) => (s.timer_started_at ? new Date(s.timer_started_at).getTime() + s.timer_minutes * 60000 : null);
 
+/** Beep three times and vibrate so a finished timer is noticed even with the phone in a pocket. */
+export function alarm() {
+  try { navigator.vibrate?.([400, 150, 400, 150, 600]); } catch { /* not supported */ }
+  try {
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new Ctx();
+    [0, 0.35, 0.7].forEach((t) => { const o = ctx.createOscillator(); const g = ctx.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(0.25, ctx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.3); o.connect(g).connect(ctx.destination); o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.3); });
+  } catch { /* audio blocked */ }
+}
+
 /** Logs a completion the moment a running stat timer runs out (also catches timers that finished while the app was closed). */
 export function useStatTimers(stats: Stat[]) {
   const queryClient = useQueryClient();
   useEffect(() => {
-    const timers = stats.filter((s) => s.timer_minutes > 0 && s.timer_started_at).map((s) => window.setTimeout(async () => {
+    const timers = stats.filter((s) => s.timer_minutes > 0 && s.timer_started_at && s.paused_remaining === null).map((s) => window.setTimeout(async () => {
       try {
         const updated = await apiPost<Stat>(`/stats/${s.id}/complete`);
+        alarm();
         toast.success(updated.level > s.level ? `${s.name} leveled up! Level ${updated.level} 🎉` : `${s.name} +1 — nice work`);
       } catch { /* already logged elsewhere */ }
       void queryClient.invalidateQueries({ queryKey: ["stats"] });
@@ -36,11 +47,11 @@ function Ring({ stat, size = 72 }: { stat: Stat; size?: number }) {
 function TimerBar({ stat }: { stat: Stat }) {
   const [, tick] = useState(0);
   useEffect(() => { const t = window.setInterval(() => tick((v) => v + 1), 1000); return () => window.clearInterval(t); }, []);
-  const end = timerEnd(stat) ?? Date.now();
-  const left = Math.max(0, end - Date.now());
+  const paused = stat.paused_remaining !== null;
+  const left = paused ? (stat.paused_remaining ?? 0) * 1000 : Math.max(0, (timerEnd(stat) ?? Date.now()) - Date.now());
   const pct = 1 - left / (stat.timer_minutes * 60000);
   return <div data-testid={`stat-timer-${stat.id}`} className="mt-3 rounded-xl p-3" style={{ backgroundColor: `${stat.color}33` }}>
-    <div className="flex items-center justify-between text-sm font-semibold text-white">{stat.name} window <span className="flex items-center gap-1 font-mono text-xs"><Hourglass size={14} />{Math.floor(left / 60000)}:{String(Math.floor((left % 60000) / 1000)).padStart(2, "0")}</span></div>
+    <div className="flex items-center justify-between text-sm font-semibold text-white">{stat.name} window{paused ? " · paused" : ""} <span className="flex items-center gap-1 font-mono text-xs"><Hourglass size={14} />{Math.floor(left / 60000)}:{String(Math.floor((left % 60000) / 1000)).padStart(2, "0")}</span></div>
     <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-black/40"><div className="h-full rounded-full bg-white/90 transition-[width] duration-1000" style={{ width: `${pct * 100}%` }} /></div>
   </div>;
 }
@@ -54,7 +65,7 @@ export default function StatsPanel({ stats, onClose }: { stats: Stat[]; onClose:
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string | null; draft: Draft } | null>(null);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["stats"] });
-  const act = useMutation({ mutationFn: ({ id, action }: { id: string; action: "start" | "cancel" | "complete" }) => apiPost<Stat>(`/stats/${id}/${action}`), onSuccess: (s, v) => { refresh(); if (v.action === "complete") toast.success(`${s.name} +1 — level ${s.level}`); }, onError: () => toast.error("Couldn't update that stat") });
+  const act = useMutation({ mutationFn: ({ id, action }: { id: string; action: "start" | "pause" | "cancel" | "complete" }) => apiPost<Stat>(`/stats/${id}/${action}`), onSuccess: (s, v) => { refresh(); if (v.action === "complete") toast.success(`${s.name} +1 — level ${s.level}`); }, onError: () => toast.error("Couldn't update that stat") });
   const save = useMutation({ mutationFn: () => (editing?.id ? apiPatch<Stat>(`/stats/${editing.id}`, editing.draft) : apiPost<Stat>("/stats", editing?.draft)), onSuccess: () => { setEditing(null); refresh(); toast.success("Stat saved"); }, onError: () => toast.error("Couldn't save stat") });
 
   if (editing) {
@@ -76,12 +87,13 @@ export default function StatsPanel({ stats, onClose }: { stats: Stat[]; onClose:
   return <>
     <div className="flex items-start justify-between px-4 pb-3 pt-4"><div><div className="font-mono text-[10px] uppercase tracking-[.18em] text-[#b79cff]">Skills</div><h2 data-testid="stats-title" className="font-heading text-3xl font-black uppercase">Stats</h2></div><button data-testid="stats-close" onClick={onClose} className="p-2 text-slate-300"><X size={20} /></button></div>
     <div data-testid="stats-list" className="flex-1 space-y-3 overflow-y-auto px-3 pb-3">
-      {stats.map((s) => { const running = Boolean(s.timer_started_at) && s.timer_minutes > 0; const open = openId === s.id || running; return <div key={s.id} data-testid={`stat-card-${s.id}`} className={`rounded-2xl bg-[#1b1920] p-4 ${open ? "ring-2 ring-white/70" : ""}`}>
+      {stats.map((s) => { const paused = s.paused_remaining !== null && s.timer_minutes > 0;
+        const running = (Boolean(s.timer_started_at) && s.timer_minutes > 0) || paused; const open = openId === s.id || running; return <div key={s.id} data-testid={`stat-card-${s.id}`} className={`rounded-2xl bg-[#1b1920] p-4 ${open ? "ring-2 ring-white/70" : ""}`}>
         <button onClick={() => setOpenId(open && !running ? null : s.id)} className="flex w-full items-center justify-between gap-3 text-left"><span><span data-testid={`stat-name-${s.id}`} className="block font-heading text-xl font-bold" style={{ color: s.color }}>{s.name}</span><span data-testid={`stat-level-${s.id}`} className="text-lg font-semibold text-white">Level {s.level}</span><span className="block font-mono text-[10px] uppercase text-slate-400">{s.progress}/{s.needed} to level {s.level + 1}</span></span><Ring stat={s} /></button>
         {running && <TimerBar stat={s} />}
         {open && <div className="mt-3 flex gap-2">
-          {running ? <button data-testid={`stat-cancel-${s.id}`} onClick={() => act.mutate({ id: s.id, action: "cancel" })} className="flex-1 rounded-xl border border-white/20 py-2.5 text-sm font-bold uppercase text-slate-200">Cancel timer</button>
-            : s.timer_minutes > 0 ? <button data-testid={`stat-start-${s.id}`} onClick={() => act.mutate({ id: s.id, action: "start" })} className="flex-1 rounded-xl py-2.5 text-sm font-bold uppercase text-[#141218]" style={{ backgroundColor: s.color }}>Start {s.timer_minutes} min</button>
+          {running ? <><button data-testid={paused ? `stat-resume-${s.id}` : `stat-pause-${s.id}`} onClick={() => act.mutate({ id: s.id, action: paused ? "start" : "pause" })} className="flex-1 rounded-xl py-2.5 text-sm font-bold uppercase text-[#141218]" style={{ backgroundColor: s.color }}>{paused ? "Resume" : "Pause"}</button><button data-testid={`stat-cancel-${s.id}`} onClick={() => act.mutate({ id: s.id, action: "cancel" })} className="rounded-xl border border-white/20 px-3 py-2.5 text-sm font-bold uppercase text-slate-200">Cancel</button></>
+            : s.timer_minutes > 0 ? <><button data-testid={`stat-start-${s.id}`} onClick={() => act.mutate({ id: s.id, action: "start" })} className="flex-1 rounded-xl py-2.5 text-sm font-bold uppercase text-[#141218]" style={{ backgroundColor: s.color }}>Start {s.timer_minutes} min</button><button data-testid={`stat-complete-${s.id}`} onClick={() => act.mutate({ id: s.id, action: "complete" })} className="rounded-xl border border-white/20 px-3 py-2.5 text-xs font-bold uppercase text-slate-200">Log w/o timer</button></>
             : <button data-testid={`stat-complete-${s.id}`} onClick={() => act.mutate({ id: s.id, action: "complete" })} className="flex-1 rounded-xl py-2.5 text-sm font-bold uppercase text-[#141218]" style={{ backgroundColor: s.color }}>Log completion</button>}
           <button data-testid={`stat-edit-${s.id}`} onClick={() => setEditing({ id: s.id, draft: { name: s.name, icon: s.icon, color: s.color, timer_minutes: s.timer_minutes } })} className="rounded-xl border border-white/20 px-3 text-slate-200"><Pencil size={16} /></button>
         </div>}

@@ -41,3 +41,14 @@ Typed locations are geocoded server-side via Nominatim, biased to a ±0.6° box 
 - **Stats** (`/api/stats`, seeded Strength + Focus): completions level up; each level needs a random 5–8 completions (thresholds persisted). Optional timer: /start then /complete only after timer_minutes elapsed (409 otherwise); the app auto-logs when the timer runs out.
 - **Phone notifications**: standard Web Push (VAPID keys in backend/.env, pywebpush). /api/push/config, /api/push/subscriptions, /api/push/test. sw.js shows pushes. Reminders: channels push + email (+ always in-app); casual random message with title, date, time (mission timezone), cost and profile. Idempotency per (mission, interval, channel, occurrence); rescheduling clears them; 1h grace window recovers missed cron ticks.
 - New icons: money, disco, person, appointment, eye.
+
+## v5 changes (Dec 2026)
+- Poster scanner returns date (YYYY-MM-DD), start_time/end_time (24h local, as printed) + cost; frontend fills date/start/end directly (no timezone conversion).
+- Deadline mode (`is_deadline`): due-by date, a regular mission (not an event, not in Upcoming). Reminders default ON (push + email) — 3 days prior for events, 1 week for deadlines — until the user changes them (`reminders_touched` draft flag).
+- Multiple dates: each extra date has its own time (datetime-local); Upcoming lists each date separately; cron evaluates every upcoming occurrence (fixes long-lead reminders on frequent recurrences).
+- Priority: "Chill"/low removed from the form; High (orange) / Critical (red) shown in rows, cards and detail; dates are white.
+- Single "General" option in the category select (the real General category); "My location" removed from the mission form.
+- Saved places: per-place colour (PATCH /api/places/{id}), bigger icons; a mission at a saved place shows as the place icon with a ring in that mission's category colour when it's within 30 days.
+- Blips min size 21px; city labels 16px. Rail shrinks to 40px while a panel is open.
+- Upcoming/Stats rail icon + colour are editable (stored in localStorage "vq-rail-look").
+- Stats: pause/resume (paused_remaining), "Log w/o timer", atomic completion per timer session, alarm (vibrate + beeps) on finish, decay of 1 completion per full week with no activity (last_activity_at).

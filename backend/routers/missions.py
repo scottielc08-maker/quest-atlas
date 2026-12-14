@@ -272,7 +272,16 @@ async def extract_poster(user: CurrentUser, image: UploadFile = File(...)):
     key = os.environ.get("EMERGENT_LLM_KEY", "")
     if not key:
         raise HTTPException(status_code=503, detail="Poster scanner is not configured yet")
-    prompt = "Read this event poster and return ONLY valid JSON with title, description, location, event_type, due_date as ISO-8601 or null, cost as a number (ticket/entry price, no currency symbol) or null, and confidence from 0 to 1. Never invent missing facts."
+    today = datetime.now(timezone.utc).strftime("%A %Y-%m-%d")
+    prompt = (
+        f"Today is {today}. Read this event poster/screenshot and return ONLY valid JSON with keys: "
+        "title, description, location (venue name plus full street address if shown), event_type, "
+        "date (YYYY-MM-DD exactly as printed; if the year is missing use the next future occurrence), "
+        "start_time and end_time (24-hour HH:MM, local time exactly as printed - never convert timezones; "
+        "a range like '12-8 PM' means 12:00 to 20:00, '7-11' for an evening event means 19:00 to 23:00; empty string if not shown), "
+        "cost (number, entry/ticket price; 0 if 'free'; null if not shown), confidence (0-1). "
+        "Read every line of small text carefully, including dates and times at the bottom. Never invent facts."
+    )
     chat = LlmChat(api_key=key, session_id=f"poster-scan-{user['user_id']}-{datetime.now().timestamp()}", system_message=prompt).with_model("openai", "gpt-5.6-terra")
     image_content = ImageContent(image_base64=base64.b64encode(contents).decode("ascii"))
     output: list[str] = []

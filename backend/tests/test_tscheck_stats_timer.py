@@ -1,23 +1,25 @@
-"""Criterion: stats with a timer enforce the timer server-side (409 if completed too early);
-stats with no timer (timer_minutes=0) complete instantly and level up once completions reach
-their random per-level threshold (5-8)."""
+"""Criterion: stats with a timer enforce the timer server-side (409 if completed too early
+while the timer IS running); "Log w/o timer" (complete while idle, timer not started) always
+succeeds instantly per the current spec. Stats with no timer (timer_minutes=0) complete
+instantly and level up once completions reach their random per-level threshold (5-8)."""
 
 
-def test_timed_stat_rejects_complete_before_timer_starts_and_before_it_elapses(auth_client):
+def test_timed_stat_logs_without_timer_but_rejects_complete_while_running_too_early(auth_client):
     resp = auth_client.post("/stats", json={"name": "tscheck-stat-timed", "icon": "zap", "color": "#00ffcc", "timer_minutes": 30})
     assert resp.status_code == 200, resp.text
     stat = resp.json()
     stat_id = stat["id"]
     try:
-        # completing before starting the timer -> 409
-        complete_before_start = auth_client.post(f"/stats/{stat_id}/complete")
-        assert complete_before_start.status_code == 409, complete_before_start.text
+        # "Log w/o timer": completing while idle (timer never started) succeeds instantly
+        complete_idle = auth_client.post(f"/stats/{stat_id}/complete")
+        assert complete_idle.status_code == 200, complete_idle.text
+        assert complete_idle.json()["completions"] == 1
 
         start_resp = auth_client.post(f"/stats/{stat_id}/start")
         assert start_resp.status_code == 200, start_resp.text
         assert start_resp.json()["timer_started_at"] is not None
 
-        # timer just started (30 min) -> completing immediately must still be rejected
+        # timer just started (30 min) -> completing immediately while running must be rejected
         complete_too_early = auth_client.post(f"/stats/{stat_id}/complete")
         assert complete_too_early.status_code == 409, complete_too_early.text
     finally:

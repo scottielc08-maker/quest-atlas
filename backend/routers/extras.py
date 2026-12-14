@@ -1,7 +1,7 @@
 import hashlib
 import os
 import random
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -10,7 +10,7 @@ from pymongo import ReturnDocument
 from clerk_auth import require_user
 from lib.db import db
 from lib.push import send_push
-from models.extras import Place, PlaceCreate, Profile, ProfileCreate, ProfilePatch, PushConfig, PushSubscriptionIn, Stat, StatCreate, StatPatch
+from models.extras import Place, PlaceCreate, PlacePatch, Profile, ProfileCreate, ProfilePatch, PushConfig, PushSubscriptionIn, Stat, StatCreate, StatPatch
 
 router = APIRouter()
 CurrentUser = Annotated[dict, Depends(require_user)]
@@ -71,6 +71,11 @@ async def create_place(body: PlaceCreate, user: CurrentUser):
     return place
 
 
+@router.patch("/places/{place_id}", response_model=Place)
+async def update_place(place_id: str, body: PlacePatch, user: CurrentUser):
+    return Place(**await _patch(db.places, place_id, user["user_id"], body.model_dump(exclude_unset=True), "Place"))
+
+
 @router.delete("/places/{place_id}", status_code=204)
 async def delete_place(place_id: str, user: CurrentUser):
     await _delete(db.places, place_id, user["user_id"], "Place")
@@ -93,7 +98,19 @@ def _with_level(doc: dict) -> tuple[Stat, bool]:
     return Stat(**{**_clean(doc), "level": level, "progress": remaining, "needed": thresholds[level - 1]}), changed
 
 
+WEEK = timedelta(days=7)
+
+
 async def _stat_out(doc: dict) -> Stat:
+    # Lose one progress point for every full week with nothing logged.
+    since = doc.get("last_activity_at") or doc.get("created_at")
+    if since is not None:
+        since = since.replace(tzinfo=timezone.utc) if since.tzinfo is None else since
+        weeks = int((datetime.now(timezone.utc) - since) / WEEK)
+        if weeks > 0:
+            doc["completions"] = max(0, doc.get("completions", 0) - weeks)
+            doc["last_activity_at"] = since + weeks * WEEK
+            await db.stats.update_one({"id": doc["id"]}, {"$set": {"completions": doc["completions"], "last_activity_at": doc["last_activity_at"]}})
     stat, changed = _with_level(doc)
     if changed:
         await db.stats.update_one({"id": stat.id}, {"$set": {"thresholds": stat.thresholds}})
@@ -128,30 +145,55 @@ async def delete_stat(stat_id: str, user: CurrentUser):
     await _delete(db.stats, stat_id, user["user_id"], "Stat")
 
 
+async def _stat_doc(stat_id: str, user_id: str) -> dict:
+    doc = await db.stats.find_one({"id": stat_id, "user_id": user_id}, {"_id": 0})
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Stat not found")
+    return doc
+
+
+def _aware(value: datetime) -> datetime:
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
+
+
 @router.post("/stats/{stat_id}/start", response_model=Stat)
 async def start_stat_timer(stat_id: str, user: CurrentUser):
-    return await _stat_out(await _patch(db.stats, stat_id, user["user_id"], {"timer_started_at": datetime.now(timezone.utc)}, "Stat"))
+    """Start, or resume a paused timer from where it stopped."""
+    doc = await _stat_doc(stat_id, user["user_id"])
+    elapsed = doc["timer_minutes"] * 60 - doc["paused_remaining"] if doc.get("paused_remaining") is not None else 0
+    started = datetime.now(timezone.utc) - timedelta(seconds=max(0, elapsed))
+    return await _stat_out(await _patch(db.stats, stat_id, user["user_id"], {"timer_started_at": started, "paused_remaining": None}, "Stat"))
+
+
+@router.post("/stats/{stat_id}/pause", response_model=Stat)
+async def pause_stat_timer(stat_id: str, user: CurrentUser):
+    doc = await _stat_doc(stat_id, user["user_id"])
+    if not doc.get("timer_started_at"):
+        raise HTTPException(status_code=409, detail="Timer isn't running")
+    left = doc["timer_minutes"] * 60 - (datetime.now(timezone.utc) - _aware(doc["timer_started_at"])).total_seconds()
+    return await _stat_out(await _patch(db.stats, stat_id, user["user_id"], {"timer_started_at": None, "paused_remaining": max(1, int(left))}, "Stat"))
 
 
 @router.post("/stats/{stat_id}/cancel", response_model=Stat)
 async def cancel_stat_timer(stat_id: str, user: CurrentUser):
-    return await _stat_out(await _patch(db.stats, stat_id, user["user_id"], {"timer_started_at": None}, "Stat"))
+    return await _stat_out(await _patch(db.stats, stat_id, user["user_id"], {"timer_started_at": None, "paused_remaining": None}, "Stat"))
 
 
 @router.post("/stats/{stat_id}/complete", response_model=Stat)
 async def complete_stat(stat_id: str, user: CurrentUser):
-    doc = await db.stats.find_one({"id": stat_id, "user_id": user["user_id"]}, {"_id": 0})
-    if doc is None:
-        raise HTTPException(status_code=404, detail="Stat not found")
-    if doc.get("timer_minutes", 0) > 0:
-        started = doc.get("timer_started_at")
-        if started is None:
-            raise HTTPException(status_code=409, detail="Start the timer first")
-        started = started.replace(tzinfo=timezone.utc) if started.tzinfo is None else started
-        if (datetime.now(timezone.utc) - started).total_seconds() < doc["timer_minutes"] * 60 - 2:
+    """Log one completion. A running timer must have run out; with no timer running, it logs straight away."""
+    doc = await _stat_doc(stat_id, user["user_id"])
+    now = datetime.now(timezone.utc)
+    match: dict = {"id": stat_id, "user_id": user["user_id"]}
+    started = doc.get("timer_started_at")
+    if started is not None:
+        if (now - _aware(started)).total_seconds() < doc["timer_minutes"] * 60 - 2:
             raise HTTPException(status_code=409, detail="The timer hasn't run out yet")
-    updated = await db.stats.find_one_and_update({"id": stat_id, "user_id": user["user_id"]}, {"$inc": {"completions": 1}, "$set": {"timer_started_at": None}}, projection={"_id": 0}, return_document=ReturnDocument.AFTER)
-    await db.stat_logs.insert_one({"stat_id": stat_id, "user_id": user["user_id"], "completed_at": datetime.now(timezone.utc)})
+        match["timer_started_at"] = started  # atomic: only the first caller for this timer session counts
+    updated = await db.stats.find_one_and_update(match, {"$inc": {"completions": 1}, "$set": {"timer_started_at": None, "paused_remaining": None, "last_activity_at": now}}, projection={"_id": 0}, return_document=ReturnDocument.AFTER)
+    if updated is None:
+        raise HTTPException(status_code=409, detail="Already logged")
+    await db.stat_logs.insert_one({"stat_id": stat_id, "user_id": user["user_id"], "completed_at": now})
     return await _stat_out(updated)
 
 

@@ -18,7 +18,7 @@ def _zone(name: str | None) -> ZoneInfo:
 
 
 def is_event(mission: dict) -> bool:
-    return mission.get("due_date") is not None
+    return mission.get("due_date") is not None and not mission.get("is_deadline")
 
 
 def occurrences(mission: dict, start: datetime, end: datetime) -> list[datetime]:

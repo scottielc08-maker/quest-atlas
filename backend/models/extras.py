@@ -37,6 +37,12 @@ class PlaceCreate(BaseModel):
     address: str = Field(default="", max_length=200)
     latitude: float = Field(ge=-90, le=90)
     longitude: float = Field(ge=-180, le=180)
+    color: str = Field(default="#ffffff", pattern=HEX)
+
+
+class PlacePatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    color: str | None = Field(default=None, pattern=HEX)
 
 
 class Place(PlaceCreate):
@@ -65,6 +71,8 @@ class Stat(StatCreate):
     completions: int = 0
     thresholds: list[int] = Field(default_factory=list)
     timer_started_at: UtcDatetime | None = None
+    paused_remaining: int | None = None  # seconds left when the timer was paused
+    last_activity_at: UtcDatetime | None = None
     created_at: UtcDatetime = Field(default_factory=_now)
     # Computed on read.
     level: int = 1

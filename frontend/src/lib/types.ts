@@ -40,6 +40,7 @@ export interface Mission {
   profile_id: string | null;
   place_id: string | null;
   include_in_upcoming: boolean;
+  is_deadline: boolean;
   next_occurrence: string | null;
   is_event: boolean;
   reminder_channels: Channel[];
@@ -70,13 +71,16 @@ export interface PosterExtraction {
   location: string;
   event_type: string;
   cost: number | null;
+  date: string;
+  start_time: string;
+  end_time: string;
   due_date: string | null;
   confidence: number;
 }
 
 export interface Profile { id: string; user_id: string; name: string; heart_color: string; created_at: string }
 
-export interface Place { id: string; user_id: string; name: string; address: string; latitude: number; longitude: number; created_at: string }
+export interface Place { id: string; user_id: string; name: string; address: string; latitude: number; longitude: number; color: string; created_at: string }
 
 export interface Stat {
   id: string;
@@ -88,6 +92,8 @@ export interface Stat {
   completions: number;
   thresholds: number[];
   timer_started_at: string | null;
+  paused_remaining: number | null;
+  last_activity_at: string | null;
   created_at: string;
   level: number;
   progress: number;

@@ -9,6 +9,8 @@ export type LatLng = [number, number];
 interface MissionMapProps {
   missions: Mission[];
   places: Place[];
+  /** Saved place id -> category colour of a mission there in the next 30 days. */
+  placeRings: Map<string, string>;
   categories: Category[];
   selectedId: string | null;
   userPosition: LatLng | null;
@@ -40,11 +42,11 @@ const STYLE: StyleSpecification = {
     { id: "highway-case", type: "line", source: "omt", "source-layer": "transportation", filter: road(["motorway"]) as never, paint: { "line-color": "#a99de0", "line-width": ["interpolate", ["linear"], ["zoom"], 8, 2, 16, 15] } },
     { id: "highway", type: "line", source: "omt", "source-layer": "transportation", filter: road(["motorway"]) as never, paint: { "line-color": "#f2f1f7", "line-width": ["interpolate", ["linear"], ["zoom"], 8, 1, 16, 10] } },
     { id: "street-names", type: "symbol", source: "omt", "source-layer": "transportation_name", minzoom: 15, layout: { "symbol-placement": "line", "text-field": ["get", "name"], "text-font": FONT, "text-size": 10 }, paint: { "text-color": "#6b726c", "text-halo-color": "#eceeea", "text-halo-width": 1.2 } },
-    { id: "areas", type: "symbol", source: "omt", "source-layer": "place", filter: ["match", ["get", "class"], ["city", "town", "suburb", "neighbourhood"], true, false], layout: { "text-field": ["upcase", ["get", "name"]], "text-font": FONT, "text-size": ["match", ["get", "class"], ["city", "town"], 18, 11], "text-letter-spacing": 0.04 }, paint: { "text-color": "#ffffff", "text-halo-color": "#2d3230", "text-halo-width": 1.6 } },
+    { id: "areas", type: "symbol", source: "omt", "source-layer": "place", filter: ["match", ["get", "class"], ["city", "town", "suburb", "neighbourhood"], true, false], layout: { "text-field": ["upcase", ["get", "name"]], "text-font": FONT, "text-size": ["match", ["get", "class"], ["city", "town"], 16, 11], "text-letter-spacing": 0.04, "text-padding": 0, "text-allow-overlap": false, "symbol-sort-key": ["match", ["get", "class"], ["city", "town"], 0, 1] }, paint: { "text-color": "#ffffff", "text-halo-color": "#2d3230", "text-halo-width": 1.6 } },
   ],
 };
 
-export default function MissionMap({ missions, places, categories, selectedId, userPosition, focus, onSelect, onSelectPlace, onMapClick }: MissionMapProps) {
+export default function MissionMap({ missions, places, placeRings, categories, selectedId, userPosition, focus, onSelect, onSelectPlace, onMapClick }: MissionMapProps) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const markers = useRef<maplibregl.Marker[]>([]);
@@ -59,7 +61,7 @@ export default function MissionMap({ missions, places, categories, selectedId, u
     const instance = new maplibregl.Map({ container: container.current, style: STYLE, center: [FALLBACK[1], FALLBACK[0]], zoom: 11, attributionControl: { compact: true }, pitchWithRotate: false, dragRotate: false });
     instance.touchZoomRotate.disableRotation();
     // Blips shrink as you zoom out so the whole city stays readable.
-    const size = () => container.current?.style.setProperty("--blip", `${Math.round(Math.min(28, Math.max(14, (instance.getZoom() - 8) * 3.2)))}px`);
+    const size = () => container.current?.style.setProperty("--blip", `${Math.round(Math.min(30, Math.max(21, (instance.getZoom() - 8) * 3.2)))}px`);
     instance.on("zoom", size);
     size();
     instance.on("click", (e) => handlers.current.onMapClick(e.lngLat.lat, e.lngLat.lng));
@@ -82,10 +84,10 @@ export default function MissionMap({ missions, places, categories, selectedId, u
       return new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(instance);
     };
     markers.current = [
-      ...places.map((p) => add(placeMarkerHtml(), p.longitude, p.latitude, p.name, () => handlers.current.onSelectPlace(p.id), `map-place-${p.id}`)),
-      ...missions.filter((m) => m.latitude !== null && m.longitude !== null).map((m) => add(markerHtml(categoryById.get(m.category_id ?? ""), m.id === selectedId), m.longitude as number, m.latitude as number, m.title, () => handlers.current.onSelect(m.id), `map-marker-blip-${m.id}`)),
+      ...places.map((p) => add(placeMarkerHtml(p.color, placeRings.get(p.id) ?? null), p.longitude, p.latitude, p.name, () => handlers.current.onSelectPlace(p.id), `map-place-${p.id}`)),
+      ...missions.filter((m) => m.latitude !== null && m.longitude !== null && !(m.place_id && places.some((p) => p.id === m.place_id))).map((m) => add(markerHtml(categoryById.get(m.category_id ?? ""), m.id === selectedId), m.longitude as number, m.latitude as number, m.title, () => handlers.current.onSelect(m.id), `map-marker-blip-${m.id}`)),
     ];
-  }, [missions, places, categoryById, selectedId]);
+  }, [missions, places, placeRings, categoryById, selectedId]);
 
   useEffect(() => {
     const instance = map.current;
