@@ -43,12 +43,17 @@ export interface Mission {
   is_deadline: boolean;
   next_occurrence: string | null;
   is_event: boolean;
+  has_photo: boolean;
   reminder_channels: Channel[];
   reminder_intervals: ReminderInterval[];
   cost: number | null;
   poster_image: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface MissionPhoto {
+  photo: string;
 }
 
 export interface Notification {

@@ -20,6 +20,7 @@ from models.missions import (
     Mission,
     MissionCreate,
     MissionPatch,
+    MissionPhoto,
     Notification,
     NotificationPatch,
     PosterExtraction,
@@ -41,6 +42,12 @@ def _mission_out(doc: dict) -> Mission:
 
 
 COMPUTED = {"next_occurrence", "is_event"}
+NO_PHOTO = {"_id": 0, "photo": 0}
+
+
+def _check_photo(photo: str | None) -> None:
+    if photo and not re.match(r"^data:image/(jpeg|png|webp);base64,", photo):
+        raise HTTPException(status_code=400, detail="Photo must be a JPEG, PNG or WebP image")
 
 
 def _tidy_schedule(data: dict) -> None:
@@ -146,7 +153,7 @@ async def update_category(category_id: str, body: CategoryPatch, user: CurrentUs
     changes = body.model_dump(exclude_unset=True)
     if "name" in changes:
         changes["name"] = changes["name"].strip()
-    updated = await db.categories.find_one_and_update({"id": category_id, "user_id": user["user_id"]}, {"$set": changes}, projection={"_id": 0}, return_document=ReturnDocument.AFTER)
+    updated = await db.categories.find_one_and_update({"id": category_id, "user_id": user["user_id"]}, {"$set": changes}, projection=NO_PHOTO, return_document=ReturnDocument.AFTER)
     if updated is None:
         raise HTTPException(status_code=404, detail="Section not found")
     return Category(**updated)
@@ -162,7 +169,7 @@ async def delete_category(category_id: str, user: CurrentUser):
 
 @router.get("/missions", response_model=list[Mission])
 async def list_missions(user: CurrentUser):
-    docs = await db.missions.find({"user_id": user["user_id"]}).sort([("status", 1), ("due_date", 1)]).to_list(1000)
+    docs = await db.missions.find({"user_id": user["user_id"]}, NO_PHOTO).sort([("status", 1), ("due_date", 1)]).to_list(1000)
     # Backfill one missing pin per request (address lookups are rate-limited to ~1/sec).
     missing = next((doc for doc in docs if doc.get("location") and doc.get("latitude") is None and not doc.get("geocode_failed")), None)
     if missing:
@@ -189,15 +196,20 @@ async def create_mission(body: MissionCreate, user: CurrentUser):
         point = await _geocode(body.location, _near(body.near_latitude, body.near_longitude))
         if point:
             data["latitude"], data["longitude"] = point
-    mission = Mission(**data, user_id=user["user_id"])
+    _check_photo(body.photo)
+    mission = Mission(**data, user_id=user["user_id"], has_photo=bool(body.photo))
     stored = mission.model_dump(exclude=COMPUTED)
-    await db.missions.insert_one(stored)
+    await db.missions.insert_one({**stored, "photo": body.photo or None})
     return _mission_out(stored)
 
 
 @router.patch("/missions/{mission_id}", response_model=Mission)
 async def update_mission(mission_id: str, body: MissionPatch, user: CurrentUser):
     changes = body.model_dump(exclude_unset=True)
+    if "photo" in body.model_fields_set:
+        _check_photo(body.photo)
+        changes["photo"] = body.photo or None
+        changes["has_photo"] = bool(body.photo)
     _tidy_schedule(changes)
     await _check_links(changes, user["user_id"])
     if changes.get("category_id"):
@@ -210,13 +222,21 @@ async def update_mission(mission_id: str, body: MissionPatch, user: CurrentUser)
     if "latitude" in changes or "location" in changes:
         changes["geocode_failed"] = False
     changes["updated_at"] = datetime.now(timezone.utc)
-    updated = await db.missions.find_one_and_update({"id": mission_id, "user_id": user["user_id"]}, {"$set": changes}, projection={"_id": 0}, return_document=ReturnDocument.AFTER)
+    updated = await db.missions.find_one_and_update({"id": mission_id, "user_id": user["user_id"]}, {"$set": changes}, projection=NO_PHOTO, return_document=ReturnDocument.AFTER)
     if updated is None:
         raise HTTPException(status_code=404, detail="Mission not found")
     if any(key in changes for key in ("due_date", "end_date", "schedule_type", "recurrence_freq", "recurrence_weekdays", "recurrence_month_days", "extra_dates")):
         # Rescheduled: let every reminder fire again for the new dates.
         await db.notifications.delete_many({"user_id": user["user_id"], "mission_id": mission_id, "occurrence": {"$ne": None}})
     return _mission_out(updated)
+
+
+@router.get("/missions/{mission_id}/photo", response_model=MissionPhoto)
+async def get_mission_photo(mission_id: str, user: CurrentUser):
+    doc = await db.missions.find_one({"id": mission_id, "user_id": user["user_id"]}, {"_id": 0, "photo": 1})
+    if not doc or not doc.get("photo"):
+        raise HTTPException(status_code=404, detail="No photo for this mission")
+    return MissionPhoto(photo=doc["photo"])
 
 
 @router.delete("/missions/{mission_id}", status_code=204)

@@ -52,3 +52,7 @@ Typed locations are geocoded server-side via Nominatim, biased to a ±0.6° box 
 - Blips min size 21px; city labels 16px. Rail shrinks to 40px while a panel is open.
 - Upcoming/Stats rail icon + colour are editable (stored in localStorage "vq-rail-look").
 - Stats: pause/resume (paused_remaining), "Log w/o timer", atomic completion per timer session, alarm (vibrate + beeps) on finish, decay of 1 completion per full week with no activity (last_activity_at).
+
+## v6 changes (Dec 2026)
+- Mission photo: optional, picked in the mission form, compressed client-side to ≤1400px JPEG data URL. Stored as `photo` on the mission doc but excluded from every mission list/patch response; missions expose `has_photo`. Full image fetched only on the detail page via `GET /api/missions/{id}/photo` (404 if none). PATCH `photo: ""` removes it; only jpeg/png/webp data URLs accepted (400 otherwise).
+- Saved-place markers sized at 0.97× blip (between the original 0.85× and the 1.1× of v5).

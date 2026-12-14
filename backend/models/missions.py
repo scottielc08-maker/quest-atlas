@@ -71,6 +71,8 @@ class MissionCreate(BaseModel):
     reminder_intervals: list[ReminderInterval] = Field(default_factory=list)
     cost: float | None = Field(default=None, ge=0, le=1_000_000)
     poster_image: str | None = None
+    # A mission photo (compressed data URL). Stored on the document but never sent in mission lists — fetch via /missions/{id}/photo.
+    photo: str | None = Field(default=None, max_length=3_000_000, exclude=True)
     # The user's current position, used only to bias address lookup toward their area; never stored.
     near_latitude: float | None = Field(default=None, ge=-90, le=90, exclude=True)
     near_longitude: float | None = Field(default=None, ge=-180, le=180, exclude=True)
@@ -82,6 +84,7 @@ class Mission(MissionCreate):
     # Computed on read, never stored.
     next_occurrence: UtcDatetime | None = None
     is_event: bool = False
+    has_photo: bool = False
     created_at: UtcDatetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: UtcDatetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -114,8 +117,13 @@ class MissionPatch(BaseModel):
     reminder_intervals: list[ReminderInterval] | None = None
     cost: float | None = Field(default=None, ge=0, le=1_000_000)
     poster_image: str | None = None
+    photo: str | None = Field(default=None, max_length=3_000_000, exclude=True)  # "" removes the photo
     near_latitude: float | None = Field(default=None, ge=-90, le=90, exclude=True)
     near_longitude: float | None = Field(default=None, ge=-180, le=180, exclude=True)
+
+
+class MissionPhoto(BaseModel):
+    photo: str
 
 
 class Notification(BaseModel):

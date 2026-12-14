@@ -139,7 +139,7 @@
 .vq-blip { display: grid; place-items: center; width: var(--blip); height: var(--blip); border-radius: 9999px; background: var(--blip-c, var(--blip-color)); color: #fff; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(20, 40, 60, .35); transition: transform .15s ease, width .15s ease, height .15s ease; background-color: var(--blip-color); }
 .vq-blip svg, .vq-blip img { width: 62%; height: 62%; object-fit: contain; }
 .vq-blip--selected { transform: scale(1.35); box-shadow: 0 0 0 4px color-mix(in srgb, var(--blip-color) 45%, transparent), 0 2px 8px rgba(20, 40, 60, .4); z-index: 2; }
-.vq-place { display: grid; place-items: center; width: calc(var(--blip) * 1.1); height: calc(var(--blip) * 1.1); border-radius: 5px; background: #fff; color: #2f3850; border: 2px solid #2f3850; box-shadow: 0 2px 5px rgba(20, 40, 60, .3); }
+.vq-place { display: grid; place-items: center; width: calc(var(--blip) * .97); height: calc(var(--blip) * .97); border-radius: 5px; background: #fff; color: #2f3850; border: 2px solid #2f3850; box-shadow: 0 2px 5px rgba(20, 40, 60, .3); }
 .vq-place svg { width: 60%; height: 60%; }
 .vq-place--ring { box-shadow: 0 0 0 3px #fff, 0 0 0 7px var(--ring), 0 2px 8px rgba(20, 40, 60, .35); }
 .vq-me { width: 16px; height: 16px; border-radius: 9999px; background: #1d9bf0; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(29, 155, 240, .25); }

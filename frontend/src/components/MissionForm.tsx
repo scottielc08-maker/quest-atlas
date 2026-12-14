@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Bookmark, Check, Heart, ImagePlus, MapPin, Plus, X } from "lucide-react";
+import { Bookmark, Camera, Check, Heart, ImagePlus, MapPin, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { apiPatch, apiPost } from "@/lib/api";
 import { enablePush } from "@/lib/push";
+import { compressPhoto } from "@/components/MissionPhoto";
 import type { Category, Channel, Mission, Place, Priority, Profile, ReminderInterval, ScheduleType } from "@/lib/types";
 
 export interface MissionDraft {
@@ -12,9 +13,11 @@ export interface MissionDraft {
   recurrence_weekdays: number[]; recurrence_month_days: number[]; extra_dates: string[]; cost: string; profile_id: string;
   include_in_upcoming: boolean; reminder_channels: Channel[]; reminder_intervals: ReminderInterval[];
   is_deadline: boolean; reminders_touched: boolean;
+  /** New photo as a data URL ( = unchanged); has_photo = an existing saved photo; photo_removed = clear it on save. */
+  photo: string; has_photo: boolean; photo_removed: boolean;
 }
 
-export const emptyDraft: MissionDraft = { title: "", description: "", category_id: "", location: "", latitude: null, longitude: null, place_id: "", priority: "medium", date: "", start_time: "", end_time: "", schedule_type: "single", recurrence_freq: "weekly", recurrence_weekdays: [], recurrence_month_days: [], extra_dates: [], cost: "", profile_id: "", include_in_upcoming: true, reminder_channels: [], reminder_intervals: [], is_deadline: false, reminders_touched: false };
+export const emptyDraft: MissionDraft = { title: "", description: "", category_id: "", location: "", latitude: null, longitude: null, place_id: "", priority: "medium", date: "", start_time: "", end_time: "", schedule_type: "single", recurrence_freq: "weekly", recurrence_weekdays: [], recurrence_month_days: [], extra_dates: [], cost: "", profile_id: "", include_in_upcoming: true, reminder_channels: [], reminder_intervals: [], is_deadline: false, reminders_touched: false, photo: "", has_photo: false, photo_removed: false };
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -50,6 +53,7 @@ export function draftToPayload(d: MissionDraft) {
     extra_dates: isEvent && d.schedule_type === "multiple" ? d.extra_dates.filter(Boolean).map((x) => new Date(x).toISOString()) : [],
     cost: cost !== null && Number.isFinite(cost) ? cost : null, profile_id: d.profile_id || null, include_in_upcoming: d.include_in_upcoming,
     reminder_channels: hasDate ? effectiveReminders(d).channels : [], reminder_intervals: hasDate ? effectiveReminders(d).intervals : [],
+    ...(d.photo ? { photo: d.photo } : d.photo_removed ? { photo: "" } : {}),
   };
 }
 
@@ -60,7 +64,7 @@ export function missionToDraft(m: Mission): MissionDraft {
     priority: m.priority, date: start ? ymd(start) : "", start_time: start && !m.all_day ? hm(start) : "", end_time: m.end_date ? hm(new Date(m.end_date)) : "",
     schedule_type: m.schedule_type, recurrence_freq: m.recurrence_freq ?? "weekly", recurrence_weekdays: m.recurrence_weekdays, recurrence_month_days: m.recurrence_month_days,
     extra_dates: m.extra_dates.map(localDateTime), cost: m.cost === null ? "" : String(m.cost), profile_id: m.profile_id ?? "", include_in_upcoming: m.include_in_upcoming,
-    reminder_channels: m.reminder_channels, reminder_intervals: m.reminder_intervals, is_deadline: m.is_deadline, reminders_touched: true,
+    reminder_channels: m.reminder_channels, reminder_intervals: m.reminder_intervals, is_deadline: m.is_deadline, reminders_touched: true, photo: "", has_photo: m.has_photo, photo_removed: false,
   };
 }
 
@@ -101,6 +105,7 @@ export default function MissionForm({ draft: d, setDraft, categories, profiles, 
     <div className="flex-1 space-y-5 overflow-y-auto px-5 py-3">
       <label className={lbl}>Title *<input data-testid="input-mission-title" autoFocus value={d.title} onChange={(e) => set({ title: e.target.value })} placeholder="What's the mission?" className={field} /></label>
       <button data-testid="btn-open-poster-scanner-from-form" onClick={onOpenScanner} className="flex items-center gap-2 rounded-full bg-[#7fe3f0]/15 px-3.5 py-2 text-sm font-semibold text-[#9cecf5]"><ImagePlus size={15} /> Fill in from a poster</button>
+      <PhotoField d={d} set={set} />
       <label className={lbl}>Details<textarea data-testid="input-mission-description" value={d.description} onChange={(e) => set({ description: e.target.value })} rows={2} className={`${field} h-auto py-3`} /></label>
 
       <div><span className={lbl}>Priority</span><div data-testid="priority-pills" className="mt-2 flex flex-wrap gap-2">{priorities.map((p) => <button key={p.value} data-testid={`priority-${p.value}`} onClick={() => set({ priority: p.value })} className="rounded-full px-4 py-2 text-sm font-bold transition-transform active:scale-95" style={d.priority === p.value ? { backgroundColor: p.color, color: "#1f2435" } : { backgroundColor: "#ffffff1a", color: "#e2e8f0" }}>{p.label}</button>)}</div></div>
@@ -147,4 +152,21 @@ export default function MissionForm({ draft: d, setDraft, categories, profiles, 
     </div>
     <div className="flex gap-2 px-5 py-3"><button data-testid="btn-cancel-mission" onClick={onClose} className="rounded-2xl bg-white/10 px-5 py-3.5 text-sm font-bold uppercase text-slate-200">Cancel</button><button data-testid="btn-save-mission" disabled={!d.title.trim() || pending} onClick={onSave} className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#ff2a85] py-3.5 font-heading text-sm font-bold uppercase text-[#1b1020] shadow-[0_6px_20px_rgba(255,42,133,.35)] disabled:opacity-40">{pending ? "Saving…" : "Save mission"} <Check size={16} /></button></div>
   </div></div>;
+}
+
+function PhotoField({ d, set }: { d: MissionDraft; set: (patch: Partial<MissionDraft>) => void }) {
+  const [busy, setBusy] = useState(false);
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    try { set({ photo: await compressPhoto(file), photo_removed: false }); } catch { toast.error("Couldn't read that photo"); } finally { setBusy(false); }
+  };
+  const showing = d.photo || (d.has_photo && !d.photo_removed);
+  return <div data-testid="mission-photo-field"><span className={lbl}>Photo</span>
+    {showing ? <div className="relative mt-2 w-fit">
+      {d.photo ? <img data-testid="mission-photo-preview" src={d.photo} alt="Mission photo" className="h-28 rounded-2xl object-cover" /> : <span data-testid="mission-photo-saved-note" className="block rounded-2xl bg-white/10 px-4 py-3 text-sm text-slate-200">Photo attached</span>}
+      <button data-testid="mission-photo-remove" onClick={() => set({ photo: "", photo_removed: true })} className="absolute -right-2 -top-2 grid h-7 w-7 place-items-center rounded-full bg-[#2f3850] text-white shadow"><X size={14} /></button>
+    </div> : <label data-testid="mission-photo-add" className="mt-2 flex w-fit cursor-pointer items-center gap-2 rounded-full bg-white/10 px-3.5 py-2 text-sm font-semibold text-slate-100 transition-transform active:scale-95"><Camera size={15} /> {busy ? "Adding…" : "Add a photo"}
+      <input data-testid="mission-photo-input" type="file" accept="image/*" className="hidden" onChange={(e) => void pick(e.target.files?.[0])} /></label>}
+  </div>;
 }

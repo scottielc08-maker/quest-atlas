@@ -9,6 +9,7 @@ import { enablePush, pushSupported } from "@/lib/push";
 import MissionMap, { type LatLng } from "@/components/MissionMap";
 import MissionForm, { draftToPayload, emptyDraft, missionToDraft, type MissionDraft } from "@/components/MissionForm";
 import CategoryEditor, { emptyCategory, type CategoryDraft } from "@/components/CategoryEditor";
+import { MissionPhotoImage } from "@/components/MissionPhoto";
 import StatsPanel, { useStatTimers } from "@/components/StatsPanel";
 import { CategoryGlyph, Glyph, iconChoices } from "@/components/categoryIcons";
 import type { Category, IconName, Mission, Notification, Place, PosterExtraction, Priority, Profile, PushConfig, Stat } from "@/lib/types";
@@ -214,6 +215,7 @@ export default function Home() {
           <div className="mt-2 h-1 rounded" style={{ backgroundColor: c?.color ?? "#ff2a85" }} />
           <h2 data-testid="mission-detail-title" className="mt-3 font-heading text-2xl font-black uppercase leading-tight">{m.title}</h2>
           <div className="mt-2"><Appreciate profile={profileById.get(m.profile_id ?? "")} testId="mission-detail-profile" /></div>
+          {m.has_photo && <MissionPhotoImage missionId={m.id} version={m.updated_at} />}
           {m.description && <p data-testid="mission-detail-briefing" className="mt-2 text-[15px] leading-6 text-slate-200">{m.description}</p>}
           <dl className="mt-4 space-y-3 text-sm">
             {when(m) && <div data-testid="mission-detail-due-time"><dt className={lbl}>{m.is_event ? "When" : "Due"}</dt><dd className="mt-0.5 text-white">{dateLabel(when(m), m.all_day)}{m.end_date && !m.all_day && ` – ${new Date(m.end_date).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`} · <span className="text-white"><Countdown iso={when(m)} /></span></dd>{sched && <dd data-testid="mission-detail-schedule" className="text-slate-300">{sched}</dd>}</div>}

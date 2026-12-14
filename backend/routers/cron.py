@@ -53,7 +53,7 @@ def _casual_message(title: str, category: str, interval: str, date: str, time: s
 
 async def _create_due_notifications() -> None:
     now = datetime.now(timezone.utc)
-    missions = await db.missions.find({"status": {"$ne": "completed"}, "due_date": {"$ne": None}, "reminder_intervals": {"$exists": True, "$ne": []}}).to_list(5000)
+    missions = await db.missions.find({"status": {"$ne": "completed"}, "due_date": {"$ne": None}, "reminder_intervals": {"$exists": True, "$ne": []}}, {"photo": 0}).to_list(5000)
     for mission in missions:
         upcoming = occurrences(mission, now - timedelta(seconds=GRACE), now + timedelta(days=8))
         if not upcoming:
