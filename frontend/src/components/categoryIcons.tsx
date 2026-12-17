@@ -38,7 +38,12 @@ export const iconChoices: Array<{ value: IconName; label: string; Icon: LucideIc
 
 const iconFor = (name: IconName | undefined) => (iconChoices.find((choice) => choice.value === name) ?? iconChoices[1]).Icon;
 
+/** Custom letters ("txt:AB") are stored in the same icon field as the built-in glyphs. */
+export const lettersOf = (name: IconName | undefined) => (name?.startsWith("txt:") ? name.slice(4) : null);
+
 export function Glyph({ name, size = 18 }: { name: IconName | undefined; size?: number }) {
+  const letters = lettersOf(name);
+  if (letters) return <span className="inline-grid place-items-center font-heading font-black leading-none tracking-tight" style={{ width: size * 1.15, height: size, fontSize: size * (letters.length === 1 ? 0.95 : letters.length === 2 ? 0.72 : 0.56) }}>{letters}</span>;
   const Icon = iconFor(name);
   // Eye and appointment lose their inner detail when filled, so they stay bold outlines.
   if (name === "eye" || name === "appointment") return <Icon size={size} strokeWidth={2.6} />;

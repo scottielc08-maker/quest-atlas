@@ -126,3 +126,22 @@ async def send_deadline_email(*, user_id: str, mission_title: str, category_name
     except Exception as exc:
         logger.warning("Email reminder failed: %s", exc)
         return None
+
+async def send_simple_email(*, user_id: str, subject: str, heading: str, detail: str, label: str = "Friends") -> str | None:
+    """A short branded ViceQuest email to the user's verified address (used for friend share alerts)."""
+    email_key = os.environ.get("EMERGENT_EMAIL_KEY", "")
+    recipient = await get_verified_email(user_id)
+    if not email_key or not recipient:
+        logger.warning("Email skipped: managed email key or verified recipient unavailable")
+        return None
+    body = f"<table role=\"presentation\" width=\"100%\"><tr><td style=\"padding:24px;font-family:Arial,sans-serif;background:#110e1a;color:#f8f4fb\"><p style=\"color:#ff2a85;font-size:12px;letter-spacing:2px;text-transform:uppercase\">ViceQuest / {html.escape(label)}</p><h1 style=\"font-size:22px;margin:12px 0\">{html.escape(heading)}</h1><p style=\"color:#c4bfc9\">{html.escape(detail)}</p><p style=\"font-size:12px;color:#888\">Sent by ViceQuest. No reply needed.</p></td></tr></table>"
+    _assert_safe_email(subject, body)
+    payload = {"to": [recipient], "subject": subject, "html": body, "from_name": os.environ.get("EMAIL_FROM_NAME", "ViceQuest")}
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            response = await client.post(f"{EMAIL_BASE_URL}/api/v1/email/send", headers={"X-Email-Key": email_key}, json=payload)
+        response.raise_for_status()
+        return response.json().get("id")
+    except Exception as exc:
+        logger.warning("Email failed: %s", exc)
+        return None

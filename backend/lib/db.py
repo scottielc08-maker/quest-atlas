@@ -27,6 +27,8 @@ INDEXES: dict[str, list[IndexModel]] = {
     "places": [IndexModel([("user_id", ASCENDING)], name="place_user")],
     "stats": [IndexModel([("user_id", ASCENDING)], name="stat_user")],
     "push_subscriptions": [IndexModel([("id", ASCENDING)], name="push_id", unique=True), IndexModel([("user_id", ASCENDING)], name="push_user")],
+    "friends": [IndexModel([("id", ASCENDING)], name="friend_id", unique=True), IndexModel([("user_id", ASCENDING), ("friend_user_id", ASCENDING)], name="friend_pair", unique=True)],
+    "friend_invites": [IndexModel([("token", ASCENDING)], name="invite_token", unique=True), IndexModel([("expires_at", ASCENDING)], name="invite_ttl", expireAfterSeconds=0)],
     "geocode_cache": [IndexModel([("query", ASCENDING)], name="geocode_query", unique=True)],
 }
 

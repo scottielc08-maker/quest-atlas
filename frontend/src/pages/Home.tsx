@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { UserButton, useAuth, useUser } from "@clerk/react";
-import { Activity, ArrowLeft, Bell, Bookmark, CalendarDays, Check, ChevronRight, Heart, ImagePlus, LocateFixed, MapPin, Pencil, Plus, Radar, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { Activity, ArrowLeft, Users, Bell, Bookmark, CalendarDays, Check, ChevronRight, Heart, ImagePlus, LocateFixed, MapPin, Pencil, Plus, Radar, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -12,18 +12,22 @@ import CategoryEditor, { emptyCategory, type CategoryDraft } from "@/components/
 import { MissionPhotoImage } from "@/components/MissionPhoto";
 import CalendarView from "@/components/CalendarView";
 import ColorPicker from "@/components/ColorPicker";
+import IconPicker from "@/components/IconPicker";
+import FriendsPanel from "@/components/FriendsPanel";
+import FriendSettingsModal from "@/components/FriendSettingsModal";
+import { PENDING_INVITE_KEY } from "@/pages/Invite";
 import StatsPanel, { useStatTimers } from "@/components/StatsPanel";
-import { CategoryGlyph, Glyph, iconChoices } from "@/components/categoryIcons";
-import type { Category, IconName, Mission, Notification, Place, PosterExtraction, Priority, Profile, PushConfig, Stat } from "@/lib/types";
+import { CategoryGlyph, Glyph } from "@/components/categoryIcons";
+import type { Category, Friend, IconName, Mission, Notification, Place, PosterExtraction, Priority, Profile, PushConfig, Stat } from "@/lib/types";
 
-type Panel = { kind: "closed" } | { kind: "list"; categoryId: string | null } | { kind: "upcoming" } | { kind: "stats" } | { kind: "mission"; missionId: string; back: "list" | "upcoming" } | { kind: "category-editor" };
+type Panel = { kind: "closed" } | { kind: "list"; categoryId: string | null } | { kind: "upcoming" } | { kind: "stats" } | { kind: "mission"; missionId: string; back: "list" | "upcoming" } | { kind: "category-editor" } | { kind: "friends"; friendId: string | null };
 type TimeFilter = "all" | "30d" | "3d" | "today";
 const DAY = 86400000;
 const UPCOMING_COLOR = "#b06bff";
 type RailLook = Record<"upcoming" | "stats", { icon: IconName; color: string }>;
 const defaultLook: RailLook = { upcoming: { icon: "disco", color: UPCOMING_COLOR }, stats: { icon: "zap", color: "#1b1920" } };
 function LookEditor({ value, onChange }: { value: { icon: IconName; color: string }; onChange: (patch: Partial<{ icon: IconName; color: string }>) => void }) {
-  return <div data-testid="rail-look-editor" className="mx-4 mb-3 rounded-2xl bg-white/10 p-3"><ColorPicker testId="look-color" value={value.color} onChange={(color) => onChange({ color })} swatchSize={26} /><div className="mt-2 grid grid-cols-6 gap-1.5">{iconChoices.map(({ value: v }) => <button key={v} data-testid={`look-icon-${v}`} onClick={() => onChange({ icon: v })} className="grid h-8 place-items-center rounded-lg" style={value.icon === v ? { backgroundColor: value.color, color: "#fff" } : { color: "#cbd5e1" }}><Glyph name={v} size={15} /></button>)}</div></div>;
+  return <div data-testid="rail-look-editor" className="mx-4 mb-3 rounded-2xl bg-white/10 p-3"><ColorPicker testId="look-color" value={value.color} onChange={(color) => onChange({ color })} swatchSize={26} /><div className="mt-3"><IconPicker testId="look-icon" value={value.icon} color={value.color} onChange={(icon) => onChange({ icon })} cell="h-8" size={15} /></div></div>;
 }
 const timeFilters: Array<{ value: TimeFilter; label: string }> = [{ value: "all", label: "Everything" }, { value: "30d", label: "Next 30 days" }, { value: "3d", label: "Next 3 days" }, { value: "today", label: "Today" }];
 const priorityLabels: Record<Priority, string> = { low: "Standard", medium: "Standard", high: "High priority", critical: "Critical" };
@@ -101,6 +105,8 @@ export default function Home() {
   const [showNotifications, setShowNotifications] = useState(false);
   const [look, setLook] = useState<RailLook>(() => { try { return { ...defaultLook, ...JSON.parse(localStorage.getItem("vq-rail-look") ?? "{}") }; } catch { return defaultLook; } });
   const [showCalendar, setShowCalendar] = useState(false);
+  const [friendSetup, setFriendSetup] = useState<Friend | null>(null);
+  const [setupSeen, setSetupSeen] = useState<string[]>([]);
   const [lookEditing, setLookEditing] = useState<"upcoming" | "stats" | null>(null);
   const saveLook = (key: "upcoming" | "stats", patch: Partial<RailLook["upcoming"]>) => { const next = { ...look, [key]: { ...look[key], ...patch } }; setLook(next); localStorage.setItem("vq-rail-look", JSON.stringify(next)); };
 
@@ -111,6 +117,7 @@ export default function Home() {
   const places = useQuery({ queryKey: ["places"], queryFn: () => apiGet<Place[]>("/places"), enabled: on }).data ?? [];
   const statsData = useQuery({ queryKey: ["stats"], queryFn: () => apiGet<Stat[]>("/stats"), enabled: on }).data;
   const pushConfig = useQuery({ queryKey: ["push"], queryFn: () => apiGet<PushConfig>("/push/config"), enabled: on }).data;
+  const friends = useQuery({ queryKey: ["friends"], queryFn: () => apiGet<Friend[]>("/friends"), enabled: on }).data ?? [];
   const notifications = useQuery({ queryKey: ["notifications"], queryFn: () => apiGet<Notification[]>("/notifications"), enabled: on, refetchInterval: 60000 }).data ?? [];
   const missions = useMemo(() => missionsData ?? [], [missionsData]);
   const stats = useMemo(() => statsData ?? [], [statsData]);
@@ -136,8 +143,27 @@ export default function Home() {
     return () => navigator.geolocation.clearWatch(id);
   }, [isSignedIn]);
 
+  const myName = user?.firstName || user?.username || user?.primaryEmailAddress?.emailAddress?.split("@")[0] || "A friend";
+
+  // An invite link opened earlier (signed out, or just signed up) is accepted as soon as we're signed in.
+  useEffect(() => {
+    const token = isSignedIn ? localStorage.getItem(PENDING_INVITE_KEY) : null;
+    if (!token) return;
+    localStorage.removeItem(PENDING_INVITE_KEY);
+    apiPost<Friend>(`/friends/invites/${token}/accept`, { display_name: myName })
+      .then((f) => { void queryClient.invalidateQueries({ queryKey: ["friends"] }); toast.success(`You and ${f.name} are now friends`); setFriendSetup(f); })
+      .catch((e: unknown) => toast.error(e instanceof Error ? e.message : "That invite link didn't work"));
+  }, [isSignedIn, myName, queryClient]);
+
+  // Anyone not set up yet (e.g. a friend who accepted my invite while I was away) gets the setup modal once per visit.
+  useEffect(() => {
+    if (friendSetup) return;
+    const pending = friends.find((f) => !f.setup_done && !setupSeen.includes(f.id));
+    if (pending) setFriendSetup(pending);
+  }, [friends, friendSetup, setupSeen]);
+
   const flyTo = useCallback((point: LatLng) => setFocus({ point, key: Date.now() }), []);
-  const refresh = () => ["missions", "notifications", "categories", "places", "profiles", "calendar"].forEach((key) => void queryClient.invalidateQueries({ queryKey: [key] }));
+  const refresh = () => ["missions", "notifications", "categories", "places", "profiles", "calendar", "friends"].forEach((key) => void queryClient.invalidateQueries({ queryKey: [key] }));
   const saveMission = useMutation({
     mutationFn: (draft: MissionDraft) => { const payload = { ...draftToPayload(draft), near_latitude: userPosition?.[0] ?? null, near_longitude: userPosition?.[1] ?? null }; return editingMissionId ? apiPatch<Mission>(`/missions/${editingMissionId}`, payload) : apiPost<Mission>("/missions", payload); },
     onSuccess: (m) => {
@@ -184,7 +210,12 @@ export default function Home() {
   return <main data-testid="vicequest-app" className="fixed inset-0 overflow-hidden bg-[#c4c9c4] text-zinc-100">
     <div className={`absolute inset-0 ${slim ? "left-10" : "left-16"}`}><MissionMap missions={mapMissions} places={places} placeRings={placeRings} categories={categories} selectedId={selectedId} userPosition={userPosition} focus={focus} onSelect={(id) => { setSelectedId(id); setSelectedPlaceId(null); setTapPoint(null); setPanel({ kind: "closed" }); }} onSelectPlace={(id) => { setSelectedPlaceId(id); setSelectedId(null); setTapPoint(null); setPanel({ kind: "closed" }); }} onMapClick={handleMapClick} /></div>
 
-    <nav data-testid="category-rail" className={`vq-safe-top vq-safe-bottom absolute inset-y-0 left-0 z-[1100] flex ${slim ? "w-10" : "w-16"} flex-col items-center gap-2 transition-[width] duration-200 overflow-y-auto border-r border-white/10 bg-[#3a4458] py-3`}>
+    <nav data-testid="category-rail" className={`vq-safe-top vq-safe-bottom absolute inset-y-0 left-0 z-[1100] flex ${slim ? "w-10" : "w-16"} flex-col items-center gap-2 transition-[width] duration-200 overflow-y-auto border-r border-white/10 bg-[#3a4458] pb-3`}>
+      <button data-testid="drawer-friends-tab" title="Friends" onClick={() => togglePanel({ kind: "friends", friendId: null })}
+        className={`relative mb-1 flex ${slim ? "h-9" : "h-12"} w-full shrink-0 items-center justify-center border-b-[5px] transition-colors duration-150 ${panel.kind === "friends" ? "border-[#9fb3e0] bg-[#68749a] text-white" : "border-[#6b7593] bg-[#58637f] text-[#a9bbe6] active:bg-[#636e8c]"}`}>
+        <Users size={slim ? 16 : 26} fill="currentColor" strokeWidth={1.4} />
+        {friends.some((f) => !f.setup_done) && <span data-testid="friends-tab-badge" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#ff2a85]" />}
+      </button>
       <div data-testid="logo-brand-mark" className={`mb-1 grid ${slim ? "h-7 w-7" : "h-10 w-10"} shrink-0 place-items-center rounded-lg border border-[#ff2a85] text-[#ff2a85]`}><Radar size={slim ? 14 : 20} /></div>
       <button data-testid="category-rail-all" title="All missions" onClick={() => togglePanel({ kind: "list", categoryId: null })} className={`${railBtn(panel.kind === "list" && panel.categoryId === null)} bg-[#4d5872]`}><Glyph name="compass" size={slim ? 14 : 20} /></button>
       <button data-testid="category-rail-upcoming" title="Upcoming events" onClick={() => togglePanel({ kind: "upcoming" })} className={railBtn(panel.kind === "upcoming")} style={{ backgroundColor: look.upcoming.color }}><Glyph name={look.upcoming.icon} size={slim ? 16 : 24} /></button>
@@ -236,6 +267,7 @@ export default function Home() {
         </div>
       </>; })()}
 
+      {panel.kind === "friends" && <FriendsPanel friends={friends} friendId={panel.friendId} myName={myName} onOpen={(id) => setPanel({ kind: "friends", friendId: id })} onEdit={(f) => setFriendSetup(f)} onClose={() => setPanel({ kind: "closed" })} />}
       {panel.kind === "category-editor" && <CategoryEditor draft={categoryDraft} setDraft={setCategoryDraft} editing={Boolean(editingCategoryId)} pending={saveCategory.isPending} onSave={() => saveCategory.mutate()} onCancel={() => setPanel(editingCategoryId ? { kind: "list", categoryId: editingCategoryId } : { kind: "closed" })} onDelete={editingCategoryId ? () => { if (window.confirm("Delete this category? Its missions stay on your map.")) void apiDelete<void>(`/categories/${editingCategoryId}`).then(() => { refresh(); setPanel({ kind: "closed" }); }).catch(() => toast.error("Couldn't delete")); } : null} />}
     </aside>}
 
@@ -272,6 +304,7 @@ export default function Home() {
 
     {showMissionForm && <MissionForm draft={missionDraft} setDraft={setMissionDraft} categories={categories} profiles={profiles} places={places} email={user?.primaryEmailAddress?.emailAddress ?? "your account email"} editing={Boolean(editingMissionId)} editingId={editingMissionId} pending={saveMission.isPending} pushReady={Boolean(pushConfig?.subscribed)} onClose={() => setShowMissionForm(false)} onSave={() => saveMission.mutate(missionDraft)} onOpenScanner={() => setShowScanner(true)} />}
 
+    {friendSetup && <FriendSettingsModal key={friendSetup.id} friend={friendSetup} onClose={() => { setSetupSeen((s) => [...s, friendSetup.id]); setFriendSetup(null); }} />}
     {showCalendar && <CalendarView categories={categories} onClose={() => setShowCalendar(false)} onNewOnDay={(day) => openNewMission(null, null, "", "", day)} onOpenMission={(id) => { const m = missions.find((x) => x.id === id); if (m) { setShowCalendar(false); openMission(m, "upcoming"); } }} />}
     {showScanner && <div data-testid="modal-poster-scanner" className="fixed inset-0 z-[1300] flex items-end justify-center bg-black/50 sm:items-center"><div className="vq-safe-bottom vq-pop w-full max-w-lg rounded-t-[28px] bg-[#46526e] p-5 sm:rounded-[28px]"><div className="mb-4 flex items-start justify-between"><h2 data-testid="scanner-title" className="font-heading text-2xl font-black uppercase">Scan a poster</h2><button data-testid="scanner-close" onClick={() => setShowScanner(false)} className="p-1 text-slate-300"><X size={20} /></button></div><p className="text-sm text-slate-200">Take a photo or pick a screenshot. The title, date, time, place and price get filled in for you.</p><input data-testid="poster-file-input" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setScanFile(e.target.files?.[0] ?? null)} className="mt-4 block w-full text-sm text-slate-200 file:mr-3 file:rounded-full file:border-0 file:bg-cyan-300 file:px-4 file:py-2 file:font-bold file:text-[#1b1020]" />{scanResult && <div data-testid="scanner-result-preview" className="mt-4 rounded-2xl bg-white/10 p-3"><div className="font-bold">{scanResult.title || "Untitled event"}</div><p className="text-sm text-slate-300">{[scanResult.event_type, scanResult.location, scanResult.date, [scanResult.start_time, scanResult.end_time].filter(Boolean).join("–"), money(scanResult.cost)].filter(Boolean).join(" · ")}</p></div>}<div className="mt-5 flex gap-2"><button data-testid="btn-start-ocr-scan" disabled={!scanFile || scanPoster.isPending} onClick={() => scanFile && scanPoster.mutate(scanFile)} className="flex-1 rounded-2xl bg-cyan-300 py-3 font-bold uppercase text-[#1b1020] disabled:opacity-40">{scanPoster.isPending ? "Reading…" : "Read poster"}</button>{scanResult && <button data-testid="btn-import-scanned-mission" onClick={() => { setShowScanner(false); setShowMissionForm(true); }} className="flex-1 rounded-2xl bg-[#ff2a85] py-3 font-bold uppercase text-[#1b1020]">Use it</button>}</div></div></div>}
   </main>;

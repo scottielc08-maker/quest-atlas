@@ -3,7 +3,8 @@ import { Hourglass, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import ColorPicker from "@/components/ColorPicker";
-import { Glyph, iconChoices } from "@/components/categoryIcons";
+import IconPicker from "@/components/IconPicker";
+import { Glyph } from "@/components/categoryIcons";
 import { apiDelete, apiPatch, apiPost } from "@/lib/api";
 import type { IconName, Stat } from "@/lib/types";
 
@@ -77,7 +78,7 @@ export default function StatsPanel({ stats, onClose }: { stats: Stat[]; onClose:
       <div className="mt-4 text-xs font-bold uppercase tracking-wider text-slate-300">Color</div>
       <div className="mt-2"><ColorPicker testId="stat-color" value={d.color} onChange={(color) => set({ color })} /></div>
       <div className="mt-4 text-xs font-bold uppercase tracking-wider text-slate-300">Icon</div>
-      <div className="mt-2 grid grid-cols-6 gap-2">{iconChoices.map(({ value }) => <button key={value} data-testid={`stat-icon-${value}`} onClick={() => set({ icon: value })} className="grid h-10 place-items-center rounded-lg" style={d.icon === value ? { backgroundColor: d.color, color: "#141218" } : { backgroundColor: "#ffffff14", color: "#cbd5e1" }}><Glyph name={value} size={18} /></button>)}</div>
+      <div className="mt-2"><IconPicker testId="stat-icon" value={d.icon} color={d.color} onChange={(icon) => set({ icon })} /></div>
       <label className="mt-4 text-xs font-bold uppercase tracking-wider text-slate-300">Timer (minutes, 0 = no timer)<input data-testid="input-stat-timer" type="number" min={0} max={600} inputMode="numeric" value={d.timer_minutes} onChange={(e) => set({ timer_minutes: Math.max(0, Math.min(600, Number(e.target.value) || 0)) })} className="mt-2 h-12 w-full rounded-xl border border-white/15 bg-white/10 px-3 text-base text-white outline-none" /></label>
       <p className="mt-2 text-xs text-slate-400">With a timer, an activity only counts once the timer runs out.</p>
       <div className="mt-auto flex gap-2 pt-6">{editing.id && <button data-testid="btn-delete-stat" onClick={() => { if (window.confirm("Delete this stat and its progress?")) void apiDelete<void>(`/stats/${editing.id}`).then(() => { setEditing(null); refresh(); }); }} className="rounded-xl border border-rose-300/50 px-4 text-rose-200"><Trash2 size={16} /></button>}<button data-testid="btn-save-stat" disabled={!d.name.trim() || save.isPending} onClick={() => save.mutate()} className="flex-1 rounded-xl bg-[#ff2a85] py-3 font-heading font-bold uppercase text-[#141218] disabled:opacity-40">Save stat</button></div>

@@ -1,6 +1,8 @@
 export type Priority = "low" | "medium" | "high" | "critical";
 export type MissionStatus = "active" | "pending" | "completed";
-export type IconName = "heart" | "star" | "house" | "food" | "flame" | "zap" | "shield" | "car" | "book" | "compass" | "trophy" | "crosshair" | "money" | "disco" | "person" | "appointment" | "eye";
+export type BuiltInIcon = "heart" | "star" | "house" | "food" | "flame" | "zap" | "shield" | "car" | "book" | "compass" | "trophy" | "crosshair" | "money" | "disco" | "person" | "appointment" | "eye";
+/** A built-in glyph, or 1–3 custom letters stored as "txt:AB". */
+export type IconName = BuiltInIcon | `txt:${string}`;
 export type ScheduleType = "single" | "recurring" | "multiple";
 export type Channel = "email" | "push";
 export type ReminderInterval = "at_deadline" | "15m" | "1h" | "6h" | "1d" | "3d" | "1w";
@@ -117,3 +119,31 @@ export interface Stat {
 }
 
 export interface PushConfig { public_key: string; subscribed: boolean }
+
+export type AlertPref = "push" | "email" | "both" | "none";
+
+export interface FriendSettings {
+  name: string;
+  color: string;
+  icon: IconName;
+  allow_map: boolean;
+  allow_location: boolean;
+  allow_calendar: boolean;
+  allow_missions: boolean;
+  alert: AlertPref;
+}
+
+export interface Friend extends FriendSettings {
+  id: string;
+  user_id: string;
+  friend_user_id: string;
+  setup_done: boolean;
+  created_at: string;
+}
+
+export type FriendPatch = Partial<FriendSettings> & { setup_done?: boolean };
+
+export interface FriendInvite {
+  token: string;
+  expires_at: string;
+}

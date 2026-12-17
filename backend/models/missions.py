@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 
 def _as_utc(value: datetime | None) -> datetime | None:
@@ -17,7 +17,9 @@ UtcDatetime = Annotated[datetime, AfterValidator(_as_utc)]
 
 Priority = Literal["low", "medium", "high", "critical"]
 MissionStatus = Literal["active", "pending", "completed"]
-IconName = Literal["heart", "star", "house", "food", "flame", "zap", "shield", "car", "book", "compass", "trophy", "crosshair", "money", "disco", "person", "appointment", "eye"]
+BuiltInIcon = Literal["heart", "star", "house", "food", "flame", "zap", "shield", "car", "book", "compass", "trophy", "crosshair", "money", "disco", "person", "appointment", "eye"]
+# A built-in glyph, or custom letters written as "txt:AB" (1–3 characters).
+IconName = BuiltInIcon | Annotated[str, StringConstraints(pattern=r"^txt:[\w&!?#+.]{1,3}$")]
 ReminderInterval = Literal["at_deadline", "15m", "1h", "6h", "1d", "3d", "1w"]
 ScheduleType = Literal["single", "recurring", "multiple"]
 Channel = Literal["email", "push"]

@@ -16,6 +16,7 @@ except ModuleNotFoundError:
 from routers.cron import router as cron_router
 from routers.missions import router as missions_router
 from routers.extras import router as extras_router
+from routers.friends import router as friends_router
 
 
 ROOT_DIR = Path(__file__).parent
@@ -55,6 +56,7 @@ async def root():
 api_router.include_router(missions_router)
 api_router.include_router(cron_router)
 api_router.include_router(extras_router)
+api_router.include_router(friends_router)
 
 app.add_middleware(
     CORSMiddleware,
