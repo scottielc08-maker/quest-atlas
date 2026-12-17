@@ -315,6 +315,9 @@ export default function Home() {
         <div data-testid="mission-detail-hud-panel" className="flex-1 overflow-y-auto px-4 pb-4">
           <div className="mt-2 h-1 rounded" style={{ backgroundColor: c?.color ?? "#ff2a85" }} />
           <h2 data-testid="mission-detail-title" className="mt-3 font-heading text-2xl font-black uppercase leading-tight">{m.title}</h2>
+          {(() => { const goingFriends = sentShares.filter((x) => x.kind === "invite" && x.status === "accepted" && x.source_mission_id === m.id); return goingFriends.length > 0 && <div data-testid="mission-detail-going" className="mt-2 flex items-center gap-2">
+            <span className="flex items-center rounded-full bg-[#2a3142] p-[3px] shadow">{goingFriends.slice(0, 4).map((x, i) => <span key={x.id} data-testid={`mission-detail-going-dot-${x.id}`} title={x.recipient_name} className={`h-3 w-3 rounded-full border-2 border-white ${i ? "-ml-1" : ""}`} style={{ backgroundColor: x.recipient_color }} />)}{goingFriends.length > 4 && <span className="px-1 text-[10px] font-black text-white">+{goingFriends.length - 4}</span>}</span>
+            <span className="text-xs font-semibold text-slate-200">{goingFriends.map((x) => x.recipient_name).join(", ")} {goingFriends.length === 1 ? "is" : "are"} going</span></div>; })()}
           <div className="mt-2"><Appreciate profile={profileById.get(m.profile_id ?? "")} testId="mission-detail-profile" /></div>
           {m.has_photo && <MissionPhotoImage missionId={m.id} version={m.updated_at} />}
           {m.description && <p data-testid="mission-detail-briefing" className="mt-2 text-[15px] leading-6 text-slate-200">{m.description}</p>}

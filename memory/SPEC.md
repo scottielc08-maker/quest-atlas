@@ -96,3 +96,4 @@ Typed locations are geocoded server-side via Nominatim, biased to a ±0.6° box 
 ## v14 Going together + reply reminders (Dec 2026)
 - Going together: Home derives mission id → colours of friends who ACCEPTED my invites (from /api/shares/sent, kind invite, source_mission_id) and passes `going` to MissionMap; goingDotsHtml adds up to 4 dots (+N) on the corner of the mission blip, or of the saved-place pin its missions sit at.
 - Reply reminders: routers/shares.remind_unanswered_invites runs on the existing */15 cron tick (routers/cron.py). Pending INVITES whose event is within 24h (sent ≥1h ago) get exactly one "X is still waiting on your answer" alert (in-app + recipient's per-friend alert pref, deep link /?share=<id>); `reminded_at` is claimed atomically so overlapping ticks never double-send.
+- Mission detail also shows the going dots + "X is going" under the title (testid mission-detail-going).
