@@ -75,6 +75,7 @@ export interface Notification {
   id: string;
   user_id: string;
   mission_id: string;
+  share_id: string | null;
   title: string;
   message: string;
   level: "warning" | "urgent" | "overdue";
@@ -198,6 +199,7 @@ export interface ShareCreate {
   mission_id?: string | null;
   mission?: Partial<ShareMission> & { title: string };
   message: string;
+  group_id?: string | null;
 }
 
 export interface Share {
@@ -224,4 +226,20 @@ export interface IncomingShare {
 export interface ShareResult {
   status: "pending" | "accepted" | "denied";
   mission_id: string | null;
+}
+
+export interface SentShare {
+  id: string;
+  group_id: string | null;
+  source_mission_id: string | null;
+  kind: ShareKind;
+  title: string;
+  status: "pending" | "accepted" | "denied";
+  note: string;
+  created_at: string;
+  responded_at: string | null;
+  friend_id: string | null;
+  recipient_name: string;
+  recipient_color: string;
+  recipient_icon: IconName;
 }

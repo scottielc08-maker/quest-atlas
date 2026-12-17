@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Heart, MapPin, Send, Sparkles, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -24,15 +24,18 @@ const toIso = (date: string, time: string) => (date ? new Date(`${date}T${time |
 
 /** Share menu: send a mission/event to a friend as a Suggestion or an Invite. */
 export default function ShareComposer({ friends, myName, mission, point = null, friendId, onClose }: Props) {
-  const [to, setTo] = useState<string | null>(friendId ?? (friends.length === 1 ? friends[0].id : null));
+  const [toIds, setToIds] = useState<string[]>(friendId ? [friendId] : friends.length === 1 ? [friends[0].id] : []);
+  const queryClient = useQueryClient();
   const [kind, setKind] = useState<ShareKind>(mission?.is_event ? "invite" : "suggest");
   const [appreciate, setAppreciate] = useState(false);
   const [message, setMessage] = useState("");
   const [draft, setDraft] = useState({ title: "", description: "", location: "", date: "", start: "", end: "", cost: "" });
-  const recipient = friends.find((f) => f.id === to);
+  const recipients = friends.filter((f) => toIds.includes(f.id));
+  const recipient = recipients[0];
+  const names = recipients.map((f) => f.name).join(", ");
 
   const send = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const body: ShareCreate = { kind, appreciate, message: message.trim() };
       if (mission) body.mission_id = mission.id;
       else body.mission = {
@@ -41,26 +44,31 @@ export default function ShareComposer({ friends, myName, mission, point = null, 
         due_date: toIso(draft.date, draft.start), end_date: draft.end && draft.date ? toIso(draft.date, draft.end) : null, all_day: Boolean(draft.date && !draft.start),
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, cost: draft.cost === "" ? null : Number(draft.cost),
       };
-      return apiPost<Share>(`/friends/${to}/shares`, body);
+      if (toIds.length > 1) body.group_id = crypto.randomUUID();
+      // One share per friend; collect who couldn't receive it instead of failing the whole group.
+      const results = await Promise.allSettled(toIds.map((id) => apiPost<Share>(`/friends/${id}/shares`, body)));
+      const failed = results.flatMap((r, i) => (r.status === "rejected" ? [`${friends.find((f) => f.id === toIds[i])?.name ?? "A friend"}: ${r.reason instanceof Error ? r.reason.message : "couldn't send"}`] : []));
+      if (failed.length === results.length) throw new Error(failed.join(" · "));
+      return failed;
     },
-    onSuccess: () => { toast.success(`${kind === "invite" ? "Invite" : "Suggestion"} sent to ${recipient?.name ?? "your friend"}`); onClose(); },
+    onSuccess: (failed) => { const sentTo = recipients.length - failed.length; toast.success(`${kind === "invite" ? "Invite" : "Suggestion"} sent to ${sentTo === 1 && !failed.length ? recipient?.name : `${sentTo} friends`}`); failed.forEach((f) => toast.error(f)); void queryClient.invalidateQueries({ queryKey: ["shares-sent"] }); onClose(); },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't send"),
   });
-  const ready = Boolean(to) && (mission ? true : draft.title.trim().length > 0);
+  const ready = toIds.length > 0 && (mission ? true : draft.title.trim().length > 0);
   const set = (patch: Partial<typeof draft>) => setDraft((d) => ({ ...d, ...patch }));
 
   return <div data-testid="share-composer" className="fixed inset-0 z-[1290] flex items-end justify-center bg-black/50 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
     <div onClick={(e) => e.stopPropagation()} className="vq-safe-bottom vq-pop flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] bg-[#46526e] shadow-2xl sm:rounded-[28px]">
       <div className="flex items-start justify-between gap-3 px-5 pb-3 pt-5">
-        <div className="min-w-0"><div className="font-mono text-[10px] uppercase tracking-[.18em] text-[#9fb3e0]">{mission ? "Share" : recipient ? `Send to ${recipient.name}'s map` : "Send to a friend"}</div>
+        <div className="min-w-0"><div className="font-mono text-[10px] uppercase tracking-[.18em] text-[#9fb3e0]">{mission ? (toIds.length > 1 ? `Share with ${names}` : "Share") : recipient ? `Send to ${recipient.name}'s map` : "Send to a friend"}</div>
           <h2 data-testid="share-composer-title" className="truncate font-heading text-2xl font-black uppercase leading-tight">{mission?.title ?? "New mission"}</h2></div>
         <button data-testid="share-composer-close" onClick={onClose} className="p-2 text-slate-300"><X size={20} /></button>
       </div>
 
       <div className="flex-1 space-y-5 overflow-y-auto border-t border-white/10 px-5 py-4">
-        {!friendId && <div><div className={lbl}>Send to</div>
-          <div data-testid="share-friend-picker" className="mt-2 flex flex-wrap gap-2">{friends.map((f) => <button key={f.id} type="button" data-testid={`share-friend-${f.id}`} onClick={() => setTo(f.id)}
-            className={`flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-sm font-semibold transition-[background-color,transform] duration-150 active:scale-95 ${to === f.id ? "bg-white text-[#2f3850]" : "bg-white/10 text-white"}`}>
+        {!friendId && <div><div className={lbl}>Send to {toIds.length > 1 ? `· group invite (${toIds.length})` : "· pick one or more"}</div>
+          <div data-testid="share-friend-picker" className="mt-2 flex flex-wrap gap-2">{friends.map((f) => <button key={f.id} type="button" role="checkbox" aria-checked={toIds.includes(f.id)} data-testid={`share-friend-${f.id}`} onClick={() => setToIds((ids) => (ids.includes(f.id) ? ids.filter((x) => x !== f.id) : [...ids, f.id]))}
+            className={`flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-sm font-semibold transition-[background-color,transform] duration-150 active:scale-95 ${toIds.includes(f.id) ? "bg-white text-[#2f3850]" : "bg-white/10 text-white"}`}>
             <span className="grid h-7 w-7 place-items-center rounded-full text-white" style={{ backgroundColor: f.color }}><Glyph name={f.icon} size={13} /></span>{f.name}</button>)}
             {friends.length === 0 && <p className="text-sm text-slate-400">Invite friends from the Friends tab first.</p>}</div></div>}
 

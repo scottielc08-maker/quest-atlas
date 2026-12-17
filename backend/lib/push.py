@@ -24,13 +24,13 @@ def _send(sub: dict, payload: dict) -> int:
         return exc.response.status_code if exc.response is not None else 500
 
 
-async def send_push(user_id: str, title: str, body: str, tag: str) -> int:
+async def send_push(user_id: str, title: str, body: str, tag: str, url: str = "/") -> int:
     """Send to every device the user subscribed; prune subscriptions the browser has revoked. Returns devices reached."""
     if not os.environ.get("VAPID_PRIVATE_KEY"):
         return 0
     sent = 0
     async for sub in db.push_subscriptions.find({"user_id": user_id}):
-        status = await asyncio.to_thread(_send, sub, {"title": title, "body": body, "tag": tag, "url": "/"})
+        status = await asyncio.to_thread(_send, sub, {"title": title, "body": body, "tag": tag, "url": url})
         if status in (404, 410):
             await db.push_subscriptions.delete_one({"id": sub["id"]})
         elif status < 300:
