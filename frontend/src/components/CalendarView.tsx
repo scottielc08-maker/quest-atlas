@@ -58,23 +58,23 @@ export default function CalendarView({ categories, onClose, onOpenMission }: Pro
   const colorOf = (e: CalendarEntry) => categoryById.get(e.category_id ?? "")?.color ?? "#ff2a85";
   const time = (e: CalendarEntry) => (e.all_day ? "All day" : new Date(e.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) + (e.end ? ` – ${new Date(e.end).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}` : ""));
 
-  return <div data-testid="calendar-view" className="vq-safe-top vq-safe-bottom vq-pop fixed inset-0 z-[1260] flex flex-col bg-gradient-to-b from-[#46526e] to-[#353f57]">
-    <div className="flex items-start justify-between px-4 pb-2 pt-1">
+  return <div data-testid="calendar-view" className="vq-safe-top vq-safe-bottom vq-slide fixed inset-0 z-[1260] flex flex-col bg-[#46526e]/[.97] shadow-[16px_0_40px_rgba(0,0,0,.3)] backdrop-blur-xl">
+    <div className="flex items-start justify-between gap-2 px-4 pb-3 pt-4">
       <div><div className="font-mono text-[10px] uppercase tracking-[.18em] text-[#ffb35c]">Events &amp; deadlines</div>
-        <h2 data-testid="calendar-month-title" className="font-heading text-[26px] font-black uppercase leading-tight">{first.toLocaleDateString(undefined, { month: "long" })} <span className="text-slate-300">{first.getFullYear()}</span></h2>
+        <h2 data-testid="calendar-month-title" className="font-heading text-3xl font-black uppercase leading-tight">{first.toLocaleDateString(undefined, { month: "long" })} <span className="text-slate-300">{first.getFullYear()}</span></h2>
         <p data-testid="calendar-month-count" className="text-xs text-slate-300">{isLoading ? "Loading…" : monthCount === 0 ? "Nothing booked this month" : `${monthCount} booked this month`}</p></div>
       <div className="flex items-center gap-1">
         <button data-testid="calendar-today" onClick={() => { setOffset(0); setSelectedDay(today); }} className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold uppercase text-slate-100 transition-transform active:scale-95">Today</button>
-        <button data-testid="calendar-close" onClick={onClose} className="grid h-10 w-10 place-items-center rounded-full text-slate-200"><X size={20} /></button>
+        <button data-testid="calendar-close" onClick={onClose} className="p-2 text-slate-300"><X size={20} /></button>
       </div>
     </div>
 
-    <div ref={strip} data-testid="calendar-month-strip" className="flex gap-1.5 overflow-x-auto px-4 pb-2 [scrollbar-width:none]">
+    <div ref={strip} data-testid="calendar-month-strip" className="flex gap-1.5 overflow-x-auto border-b border-white/10 px-4 pb-3 [scrollbar-width:none]">
       {Array.from({ length: MONTHS_AHEAD }, (_, i) => { const m = monthStart(i); return <button key={i} data-month={i} data-testid={`calendar-jump-${i}`} onClick={() => setOffset(i)}
         className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold uppercase transition-colors ${offset === i ? "bg-white text-[#2f3850]" : "bg-white/10 text-slate-200"}`}>{m.toLocaleDateString(undefined, { month: "short" })}{m.getMonth() === 0 || i === 0 ? ` ’${String(m.getFullYear()).slice(2)}` : ""}</button>; })}
     </div>
 
-    <div className="flex items-center justify-between px-2">
+    <div className="flex items-center justify-between px-2 pt-1">
       <button data-testid="calendar-prev" disabled={offset <= -12} onClick={() => setOffset((o) => o - 1)} className="grid h-10 w-10 place-items-center rounded-full text-white transition-transform active:scale-90 disabled:opacity-30"><ChevronLeft size={22} /></button>
       <div className="grid flex-1 grid-cols-7 text-center font-mono text-[10px] uppercase tracking-wider text-slate-400">{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => <span key={d}>{d}</span>)}</div>
       <button data-testid="calendar-next" disabled={offset >= MONTHS_AHEAD - 1} onClick={() => setOffset((o) => o + 1)} className="grid h-10 w-10 place-items-center rounded-full text-white transition-transform active:scale-90 disabled:opacity-30"><ChevronRight size={22} /></button>
@@ -83,20 +83,20 @@ export default function CalendarView({ categories, onClose, onOpenMission }: Pro
     <div data-testid="calendar-grid" className="grid grid-cols-7 gap-1 px-3 pt-1">
       {days.map((d) => { const k = dayKey(d); const list = byDay.get(k) ?? []; const inMonth = d.getMonth() === first.getMonth(); const sel = k === selectedDay;
         return <button key={k} data-testid={`calendar-day-${k}`} onClick={() => setSelectedDay(k)}
-          className={`relative flex h-[clamp(3.1rem,8.5dvh,5.5rem)] flex-col items-stretch overflow-hidden rounded-xl p-1 text-left transition-[background-color,transform] duration-150 active:scale-95 ${sel ? "bg-white/25 ring-2 ring-white" : inMonth ? "bg-white/[.07]" : "bg-transparent"}`}>
+          className={`relative flex h-[clamp(3.1rem,8.5dvh,5.5rem)] flex-col items-stretch overflow-hidden rounded-lg p-1 text-left transition-[background-color,transform] duration-150 active:scale-95 ${sel ? "bg-white/20 ring-2 ring-white" : inMonth ? "bg-white/[.06] active:bg-white/10" : "bg-transparent"}`}>
           <span className={`grid h-6 w-6 place-items-center self-start rounded-full text-xs font-bold ${k === today ? "bg-[#ff2a85] text-[#1b1020]" : inMonth ? "text-white" : "text-slate-500"}`}>{d.getDate()}</span>
           <span className="mt-0.5 flex flex-col gap-0.5">{list.slice(0, 3).map((e, i) => <span key={i} data-testid={`calendar-chip-${e.mission_id}-${k}`} className={`truncate rounded px-1 text-[9px] font-semibold leading-[14px] text-[#141218] ${inMonth ? "" : "opacity-50"} ${e.is_deadline ? "border border-dashed border-white/80 !text-white" : ""}`} style={e.is_deadline ? { backgroundColor: `${colorOf(e)}55` } : { backgroundColor: colorOf(e) }}>{e.title}</span>)}
             {list.length > 3 && <span className="px-1 text-[9px] font-bold text-slate-200">+{list.length - 3}</span>}</span>
         </button>; })}
     </div>
 
-    <div data-testid="calendar-day-panel" className="mt-3 flex min-h-0 flex-1 flex-col rounded-t-[24px] bg-[#2f3850]/80 backdrop-blur">
-      <div className="px-4 pb-2 pt-3 font-heading text-lg font-black uppercase" data-testid="calendar-day-title">{new Date(`${selectedDay}T12:00`).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</div>
+    <div data-testid="calendar-day-panel" className="mt-3 flex min-h-0 flex-1 flex-col border-t border-white/10">
+      <div className="border-b border-white/10 px-4 pb-2 pt-3 font-mono text-[11px] uppercase tracking-[.18em] text-slate-200" data-testid="calendar-day-title">{new Date(`${selectedDay}T12:00`).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</div>
       <ul className="flex-1 overflow-y-auto pb-2">
         {dayEntries.length === 0 && <li data-testid="calendar-day-empty" className="px-4 py-2 text-sm text-slate-300">Free day — nothing booked.</li>}
-        {dayEntries.map((e, i) => { const c = categoryById.get(e.category_id ?? ""); return <li key={i}><button data-testid={`calendar-entry-${e.mission_id}`} onClick={() => onOpenMission(e.mission_id)} className="flex w-full items-center gap-3 border-b border-white/10 px-4 py-2.5 text-left active:bg-white/10">
+        {dayEntries.map((e, i) => { const c = categoryById.get(e.category_id ?? ""); return <li key={i}><button data-testid={`calendar-entry-${e.mission_id}`} onClick={() => onOpenMission(e.mission_id)} className="flex w-full items-center gap-3 border-b border-white/10 px-4 py-3 text-left active:bg-white/10">
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-white" style={{ backgroundColor: colorOf(e) }}><CategoryGlyph category={c} size={15} /></span>
-          <span className="min-w-0 flex-1"><span className="block truncate font-semibold text-white">{e.title}</span><span className="flex items-center gap-1.5 font-mono text-[10px] uppercase text-slate-300">{e.is_deadline && <><Flag size={10} className="text-[#ffb35c]" /><span className="text-[#ffb35c]">Due</span></>}{time(e)}</span></span>
+          <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold text-white">{e.title}</span><span className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wide text-white">{e.is_deadline && <><Flag size={10} className="text-[#ffb35c]" /><span className="text-[#ffb35c]">Due</span></>}{time(e)}</span></span>
           <ChevronRight size={16} className="text-slate-400" /></button></li>; })}
       </ul>
     </div>
