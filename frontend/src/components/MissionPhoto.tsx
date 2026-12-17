@@ -15,8 +15,9 @@ export async function compressPhoto(file: File, maxSide = 1400): Promise<string>
 }
 
 /** The mission's photo, loaded only when its full detail page is open. */
-export function MissionPhotoImage({ missionId, version }: { missionId: string; version: string }) {
-  const { data, isLoading } = useQuery({ queryKey: ["mission-photo", missionId, version], queryFn: () => apiGet<MissionPhoto>(`/missions/${missionId}/photo`), staleTime: Infinity });
+export function MissionPhotoImage({ missionId, version, path }: { missionId: string; version: string; path?: string }) {
+  const url = path ?? `/missions/${missionId}/photo`;
+  const { data, isLoading } = useQuery({ queryKey: ["mission-photo", url, version], queryFn: () => apiGet<MissionPhoto>(url), staleTime: Infinity });
   if (isLoading) return <div data-testid="mission-detail-photo-loading" className="mt-3 h-48 w-full animate-pulse rounded-2xl bg-white/10" />;
   if (!data) return null;
   return <a href={data.photo} target="_blank" rel="noreferrer" data-testid="mission-detail-photo-link"><img data-testid="mission-detail-photo" src={data.photo} alt="Mission photo" className="mt-3 max-h-72 w-full rounded-2xl object-cover shadow-lg" /></a>;

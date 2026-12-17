@@ -38,11 +38,14 @@ class PlaceCreate(BaseModel):
     latitude: float = Field(ge=-90, le=90)
     longitude: float = Field(ge=-180, le=180)
     color: str = Field(default="#ffffff", pattern=HEX)
+    # Friend user ids who must never see this item (item-level "Hide from friends").
+    hidden_from: list[str] = Field(default_factory=list, max_length=500)
 
 
 class PlacePatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=60)
     color: str | None = Field(default=None, pattern=HEX)
+    hidden_from: list[str] | None = Field(default=None, max_length=500)
 
 
 class Place(PlaceCreate):

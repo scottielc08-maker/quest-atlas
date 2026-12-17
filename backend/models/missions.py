@@ -30,6 +30,8 @@ class CategoryCreate(BaseModel):
     color: str = Field(default="#ff2a85", pattern=r"^#[0-9a-fA-F]{6}$")
     icon: IconName = "star"
     custom_icon: str | None = Field(default=None, max_length=2_000_000)
+    # Friend user ids who must never see this item (item-level "Hide from friends").
+    hidden_from: list[str] = Field(default_factory=list, max_length=500)
 
 
 class Category(CategoryCreate):
@@ -43,6 +45,7 @@ class CategoryPatch(BaseModel):
     color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     icon: IconName | None = None
     custom_icon: str | None = Field(default=None, max_length=2_000_000)
+    hidden_from: list[str] | None = Field(default=None, max_length=500)
 
 
 class MissionCreate(BaseModel):
@@ -73,6 +76,8 @@ class MissionCreate(BaseModel):
     reminder_intervals: list[ReminderInterval] = Field(default_factory=list)
     cost: float | None = Field(default=None, ge=0, le=1_000_000)
     poster_image: str | None = None
+    # Friend user ids who must never see this item (item-level "Hide from friends").
+    hidden_from: list[str] = Field(default_factory=list, max_length=500)
     # A mission photo (compressed data URL). Stored on the document but never sent in mission lists — fetch via /missions/{id}/photo.
     photo: str | None = Field(default=None, max_length=3_000_000, exclude=True)
     # The user's current position, used only to bias address lookup toward their area; never stored.
@@ -119,6 +124,7 @@ class MissionPatch(BaseModel):
     reminder_intervals: list[ReminderInterval] | None = None
     cost: float | None = Field(default=None, ge=0, le=1_000_000)
     poster_image: str | None = None
+    hidden_from: list[str] | None = Field(default=None, max_length=500)
     photo: str | None = Field(default=None, max_length=3_000_000, exclude=True)  # "" removes the photo
     near_latitude: float | None = Field(default=None, ge=-90, le=90, exclude=True)
     near_longitude: float | None = Field(default=None, ge=-180, le=180, exclude=True)

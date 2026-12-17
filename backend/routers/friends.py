@@ -3,14 +3,16 @@ import secrets
 from datetime import datetime, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pymongo import ReturnDocument
 
 from clerk_auth import require_user
 from lib.db import db
 from lib.push import send_push
-from models.friends import INVITE_LIFETIME, LOCATION_MAX_AGE, Friend, FriendInvite, FriendLocation, FriendPatch, InviteAccept, InviteCreate, LocationIn, LocationStatus
-from models.missions import Notification
+from models.extras import Place
+from models.friends import INVITE_LIFETIME, LOCATION_MAX_AGE, Friend, FriendInvite, FriendLocation, FriendView, FriendPatch, InviteAccept, InviteCreate, LocationIn, LocationStatus
+from models.missions import CalendarEntry, Category, MissionPhoto, Notification
+from routers.missions import NO_PHOTO, _mission_out, calendar_entries
 
 router = APIRouter()
 CurrentUser = Annotated[dict, Depends(require_user)]
@@ -122,3 +124,72 @@ async def remove_friend(friend_id: str, user: CurrentUser):
     await db.friends.delete_many({"$or": [{"user_id": user["user_id"], "friend_user_id": link["friend_user_id"]}, {"user_id": link["friend_user_id"], "friend_user_id": user["user_id"]}]})
     await _forget_location_if_unshared(user["user_id"])
     await _forget_location_if_unshared(link["friend_user_id"])
+
+
+
+# --- Viewing a friend's page -------------------------------------------------
+# Rule: I (viewer) may see owner O's data only through O's link to me (user_id=O, friend_user_id=me):
+#   allow_map      -> their map: places, categories, missions with full details
+#   allow_calendar -> their calendar / upcoming (event dates, no pins)
+# Every item O marked hidden_from me — and every mission in a category hidden from me — is excluded in the query itself.
+PRIVATE_MISSION_FIELDS = {"reminder_channels": [], "reminder_intervals": [], "profile_id": None, "poster_image": None, "hidden_from": []}
+NO_LOCATION = {"location": "", "latitude": None, "longitude": None, "place_id": None, "has_photo": False}
+
+
+async def _access(friend_id: str, me: str) -> tuple[dict, dict]:
+    """(my link, their link to me). 404 when the friendship doesn't exist (no existence leak)."""
+    mine = await db.friends.find_one({"id": friend_id, "user_id": me}, {"_id": 0})
+    theirs = await db.friends.find_one({"user_id": mine["friend_user_id"], "friend_user_id": me}, {"_id": 0}) if mine else None
+    if not mine or not theirs:
+        raise HTTPException(status_code=404, detail="Friend not found")
+    return mine, theirs
+
+
+async def _visible_scope(owner: str, me: str) -> tuple[dict, list[dict]]:
+    categories = await db.categories.find({"user_id": owner, "hidden_from": {"$ne": me}}, {"_id": 0}).sort("created_at", 1).to_list(200)
+    hidden_cats = [d["id"] for d in await db.categories.find({"user_id": owner, "hidden_from": me}, {"_id": 0, "id": 1}).to_list(200)]
+    scope: dict = {"user_id": owner, "hidden_from": {"$ne": me}}
+    if hidden_cats:
+        scope["category_id"] = {"$nin": hidden_cats}
+    return scope, categories
+
+
+@router.get("/friends/{friend_id}/view", response_model=FriendView)
+async def friend_view(friend_id: str, user: CurrentUser):
+    me = user["user_id"]
+    mine, theirs = await _access(friend_id, me)
+    can_map, can_calendar = bool(theirs.get("allow_map")), bool(theirs.get("allow_calendar"))
+    view = FriendView(friend=Friend(**mine), can_map=can_map, can_calendar=can_calendar)
+    if not (can_map or can_calendar):
+        return view
+    owner = mine["friend_user_id"]
+    scope, categories = await _visible_scope(owner, me)
+    view.categories = [Category(**{**c, "hidden_from": []}) for c in categories]
+    query = scope if can_map else {**scope, "due_date": {"$ne": None}}
+    docs = await db.missions.find(query, NO_PHOTO).sort("created_at", -1).to_list(1000)
+    missions = [_mission_out(d).model_copy(update=PRIVATE_MISSION_FIELDS) for d in docs]
+    view.missions = missions if can_map else [m.model_copy(update=NO_LOCATION) for m in missions if m.is_event or m.is_deadline]
+    if can_map:
+        view.places = [Place(**{**p, "hidden_from": []}) for p in await db.places.find({"user_id": owner, "hidden_from": {"$ne": me}}, {"_id": 0}).to_list(500)]
+    return view
+
+
+@router.get("/friends/{friend_id}/calendar", response_model=list[CalendarEntry])
+async def friend_calendar(friend_id: str, user: CurrentUser, start: datetime = Query(...), end: datetime = Query(...)):
+    mine, theirs = await _access(friend_id, user["user_id"])
+    if not theirs.get("allow_calendar"):
+        raise HTTPException(status_code=404, detail="Calendar not shared")
+    scope, _ = await _visible_scope(mine["friend_user_id"], user["user_id"])
+    return await calendar_entries(scope, start, end)
+
+
+@router.get("/friends/{friend_id}/missions/{mission_id}/photo", response_model=MissionPhoto)
+async def friend_mission_photo(friend_id: str, mission_id: str, user: CurrentUser):
+    mine, theirs = await _access(friend_id, user["user_id"])
+    if not theirs.get("allow_map"):
+        raise HTTPException(status_code=404, detail="No photo for this mission")
+    scope, _ = await _visible_scope(mine["friend_user_id"], user["user_id"])
+    doc = await db.missions.find_one({**scope, "id": mission_id}, {"_id": 0, "photo": 1})
+    if not doc or not doc.get("photo"):
+        raise HTTPException(status_code=404, detail="No photo for this mission")
+    return MissionPhoto(photo=doc["photo"])

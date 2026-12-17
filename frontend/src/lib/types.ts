@@ -14,6 +14,7 @@ export interface Category {
   color: string;
   icon: IconName;
   custom_icon: string | null;
+  hidden_from: string[];
   created_at: string;
 }
 
@@ -50,6 +51,7 @@ export interface Mission {
   reminder_intervals: ReminderInterval[];
   cost: number | null;
   poster_image: string | null;
+  hidden_from: string[];
   created_at: string;
   updated_at: string;
 }
@@ -98,7 +100,7 @@ export interface PosterExtraction {
 
 export interface Profile { id: string; user_id: string; name: string; heart_color: string; created_at: string }
 
-export interface Place { id: string; user_id: string; name: string; address: string; latitude: number; longitude: number; color: string; created_at: string }
+export interface Place { id: string; user_id: string; name: string; address: string; latitude: number; longitude: number; color: string; hidden_from: string[]; created_at: string }
 
 export interface Stat {
   id: string;
@@ -162,4 +164,13 @@ export interface FriendLocation {
   longitude: number;
   accuracy: number | null;
   updated_at: string;
+}
+
+export interface FriendView {
+  friend: Friend;
+  can_map: boolean;
+  can_calendar: boolean;
+  categories: Category[];
+  missions: Mission[];
+  places: Place[];
 }

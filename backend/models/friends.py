@@ -4,7 +4,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
-from models.missions import IconName, UtcDatetime
+from models.extras import Place
+from models.missions import Category, IconName, Mission, UtcDatetime
 
 HEX = r"^#[0-9a-fA-F]{6}$"
 AlertPref = Literal["push", "email", "both", "none"]
@@ -86,3 +87,13 @@ class FriendLocation(BaseModel):
 
 
 LOCATION_MAX_AGE = timedelta(hours=12)
+
+
+class FriendView(BaseModel):
+    """A friend's page as I'm allowed to see it. Lists are already filtered by their toggles and hide-from lists."""
+    friend: Friend  # my link to them (my name/colour/icon for them)
+    can_map: bool
+    can_calendar: bool
+    categories: list[Category] = Field(default_factory=list)
+    missions: list[Mission] = Field(default_factory=list)
+    places: list[Place] = Field(default_factory=list)

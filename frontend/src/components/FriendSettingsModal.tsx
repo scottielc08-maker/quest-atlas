@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Bell, CalendarDays, Mail, MapPinned, Navigation, Send, X } from "lucide-react";
+import { Bell, CalendarDays, Mail, MapPinned, Navigation, Send, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { apiPatch } from "@/lib/api";
+import { apiDelete, apiPatch } from "@/lib/api";
 import type { AlertPref, Friend, FriendPatch, FriendSettings } from "@/lib/types";
 import ColorPicker from "@/components/ColorPicker";
 import IconPicker from "@/components/IconPicker";
@@ -20,7 +20,7 @@ const alerts: Array<{ value: AlertPref; label: string }> = [
 const pick = (f: Friend): FriendSettings => ({ name: f.name, color: f.color, icon: f.icon, allow_map: f.allow_map, allow_location: f.allow_location, allow_calendar: f.allow_calendar, allow_missions: f.allow_missions, alert: f.alert });
 
 /** First-time "Friend setup" and later "edit settings" for one friend. */
-export default function FriendSettingsModal({ friend, onClose }: { friend: Friend; onClose: () => void }) {
+export default function FriendSettingsModal({ friend, onClose, onRemoved }: { friend: Friend; onClose: () => void; onRemoved?: () => void }) {
   const queryClient = useQueryClient();
   const firstTime = !friend.setup_done;
   const [d, setD] = useState<FriendSettings>(() => pick(friend));
@@ -29,6 +29,10 @@ export default function FriendSettingsModal({ friend, onClose }: { friend: Frien
     mutationFn: (body: FriendPatch) => apiPatch<Friend>(`/friends/${friend.id}`, body),
     onSuccess: (_f, body) => { void queryClient.invalidateQueries({ queryKey: ["friends"] }); void queryClient.invalidateQueries({ queryKey: ["friend-locations"] }); if (body.name !== undefined) toast.success(firstTime ? `${d.name} is all set` : "Friend settings saved"); onClose(); },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't save"),
+  });
+  const remove = useMutation({
+    mutationFn: () => apiDelete(`/friends/${friend.id}`),
+    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ["friends"] }); toast.success(`${friend.name} removed`); onClose(); onRemoved?.(); },
   });
   // Closing the first-time setup still marks it done so it doesn't keep reopening.
   const dismiss = () => { if (firstTime) save.mutate({ setup_done: true }); else onClose(); };
@@ -70,6 +74,7 @@ export default function FriendSettingsModal({ friend, onClose }: { friend: Frien
       </div>
 
       <div className="flex gap-2 border-t border-white/10 p-4">
+        {!firstTime && <button data-testid="friend-remove" title="Remove friend" onClick={() => { if (window.confirm(`Remove ${friend.name} as a friend? This removes you from their list too.`)) remove.mutate(); }} className="rounded-xl bg-white/10 px-3 text-rose-300"><Trash2 size={16} /></button>}
         <button data-testid="friend-settings-cancel" onClick={dismiss} className="rounded-xl bg-white/10 px-4 font-heading text-sm font-bold uppercase text-slate-100">{firstTime ? "Later" : "Cancel"}</button>
         <button data-testid="friend-settings-save" disabled={!d.name.trim() || save.isPending} onClick={() => save.mutate({ ...d, name: d.name.trim(), setup_done: true })} className="flex-1 rounded-xl bg-[#ff2a85] py-3 font-heading text-sm font-bold uppercase text-[#1b1020] transition-opacity disabled:opacity-50">{save.isPending ? "Saving…" : firstTime ? "Finish setup" : "Save settings"}</button>
       </div>

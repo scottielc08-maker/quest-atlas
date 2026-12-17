@@ -144,7 +144,7 @@ async def create_category(body: CategoryCreate, user: CurrentUser):
     name = body.name.strip()
     if await db.categories.find_one({"user_id": user["user_id"], "name": name}):
         raise HTTPException(status_code=409, detail="Section already exists")
-    category = Category(name=name, color=body.color, icon=body.icon, custom_icon=body.custom_icon, user_id=user["user_id"])
+    category = Category(name=name, color=body.color, icon=body.icon, custom_icon=body.custom_icon, hidden_from=body.hidden_from, user_id=user["user_id"])
     await db.categories.insert_one(category.model_dump())
     return category
 
@@ -235,10 +235,15 @@ async def update_mission(mission_id: str, body: MissionPatch, user: CurrentUser)
 @router.get("/calendar", response_model=list[CalendarEntry])
 async def calendar(user: CurrentUser, start: datetime = Query(...), end: datetime = Query(...)):
     """Every event and deadline occurrence between start and end (at most ~13 months per request)."""
+    return await calendar_entries({"user_id": user["user_id"]}, start, end)
+
+
+async def calendar_entries(scope: dict, start: datetime, end: datetime) -> list[CalendarEntry]:
+    """Event/deadline occurrences in [start, end) for missions matching `scope` (an owner + visibility predicate)."""
     start, end = (d if d.tzinfo else d.replace(tzinfo=timezone.utc) for d in (start, end))
     if end <= start or end - start > timedelta(days=400):
         raise HTTPException(status_code=400, detail="Pick a range of up to 13 months")
-    docs = await db.missions.find({"user_id": user["user_id"], "status": {"$ne": "completed"}, "due_date": {"$ne": None}}, NO_PHOTO).to_list(2000)
+    docs = await db.missions.find({**scope, "status": {"$ne": "completed"}, "due_date": {"$ne": None}}, NO_PHOTO).to_list(2000)
     entries: list[CalendarEntry] = []
     for doc in docs:
         due, finish = doc.get("due_date"), doc.get("end_date")
