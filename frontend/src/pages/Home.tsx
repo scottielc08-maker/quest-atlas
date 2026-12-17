@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { UserButton, useAuth, useUser } from "@clerk/react";
-import { Activity, ArrowLeft, Users, Bell, Bookmark, CalendarDays, Check, ChevronRight, Heart, ImagePlus, LocateFixed, MapPin, Pencil, Plus, Radar, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { Activity, ArrowLeft, Send, Users, Bell, Bookmark, CalendarDays, Check, ChevronRight, Heart, ImagePlus, LocateFixed, MapPin, Pencil, Plus, Radar, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -17,10 +17,12 @@ import FriendsPanel from "@/components/FriendsPanel";
 import FriendSettingsModal from "@/components/FriendSettingsModal";
 import FriendView from "@/components/FriendView";
 import HideFromFriends from "@/components/HideFromFriends";
+import ShareComposer from "@/components/ShareComposer";
+import ShareReview from "@/components/ShareReview";
 import { PENDING_INVITE_KEY } from "@/pages/Invite";
 import StatsPanel, { useStatTimers } from "@/components/StatsPanel";
 import { CategoryGlyph, Glyph } from "@/components/categoryIcons";
-import type { Category, Friend, FriendLocation, IconName, LocationStatus, Mission, Notification, Place, PosterExtraction, Priority, Profile, PushConfig, Stat } from "@/lib/types";
+import type { Category, Friend, FriendLocation, IconName, IncomingShare, LocationStatus, Mission, Notification, Place, PosterExtraction, Priority, Profile, PushConfig, Stat } from "@/lib/types";
 
 type Panel = { kind: "closed" } | { kind: "list"; categoryId: string | null } | { kind: "upcoming" } | { kind: "stats" } | { kind: "mission"; missionId: string; back: "list" | "upcoming" } | { kind: "category-editor" } | { kind: "friends" };
 type TimeFilter = "all" | "30d" | "3d" | "today";
@@ -110,6 +112,8 @@ export default function Home() {
   const [friendSetup, setFriendSetup] = useState<Friend | null>(null);
   const [viewFriendId, setViewFriendId] = useState<string | null>(null);
   const [placeHidden, setPlaceHidden] = useState<string[]>([]);
+  const [reviewShareId, setReviewShareId] = useState<string | null>(null);
+  const [sharingMissionId, setSharingMissionId] = useState<string | null>(null);
   const [setupSeen, setSetupSeen] = useState<string[]>([]);
   const [lookEditing, setLookEditing] = useState<"upcoming" | "stats" | null>(null);
   const saveLook = (key: "upcoming" | "stats", patch: Partial<RailLook["upcoming"]>) => { const next = { ...look, [key]: { ...look[key], ...patch } }; setLook(next); localStorage.setItem("vq-rail-look", JSON.stringify(next)); };
@@ -124,6 +128,9 @@ export default function Home() {
   const friends = useQuery({ queryKey: ["friends"], queryFn: () => apiGet<Friend[]>("/friends"), enabled: on }).data ?? [];
   const friendLocationsData = useQuery({ queryKey: ["friend-locations"], queryFn: () => apiGet<FriendLocation[]>("/friends/locations"), enabled: on && friends.length > 0, refetchInterval: 30000 }).data;
   const friendLocations = useMemo(() => friendLocationsData ?? [], [friendLocationsData]);
+  const incomingData = useQuery({ queryKey: ["shares"], queryFn: () => apiGet<IncomingShare[]>("/shares/incoming"), enabled: on && friends.length > 0, refetchInterval: 60000 }).data;
+  const incomingShares = useMemo(() => incomingData ?? [], [incomingData]);
+  const sharePins = useMemo(() => incomingShares.filter((s) => s.mission.latitude !== null && s.mission.longitude !== null).map((s) => ({ id: s.id, latitude: s.mission.latitude as number, longitude: s.mission.longitude as number, color: s.sender_color, icon: s.sender_icon, title: s.mission.title })), [incomingShares]);
   const notifications = useQuery({ queryKey: ["notifications"], queryFn: () => apiGet<Notification[]>("/notifications"), enabled: on, refetchInterval: 60000 }).data ?? [];
   const missions = useMemo(() => missionsData ?? [], [missionsData]);
   const stats = useMemo(() => statsData ?? [], [statsData]);
@@ -237,13 +244,13 @@ export default function Home() {
   const Row = ({ m, back, at }: { m: Mission; back: "list" | "upcoming"; at?: string }) => { const c = categoryById.get(m.category_id ?? ""); return <li><button data-testid={`mission-row-${m.id}`} onClick={() => openMission(m, back)} className="flex w-full items-center gap-3 border-b border-white/10 px-4 py-3 text-left active:bg-white/10"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-white" style={{ backgroundColor: c?.color ?? "#ff2a85" }}><CategoryGlyph category={c} size={15} /></span><span className="min-w-0 flex-1"><span data-testid={`mission-row-title-${m.id}`} className={`block truncate text-[15px] font-semibold ${m.status === "completed" ? "text-slate-500 line-through" : "text-white"}`}>{m.title}</span><span className="mt-0.5 flex flex-wrap gap-x-3 font-mono text-[10px] uppercase tracking-wide text-slate-300">{money(m.cost) && <span data-testid={`mission-row-cost-${m.id}`}>{money(m.cost)}</span>}{(at ?? when(m)) && <span data-testid={`mission-row-due-${m.id}`} className="text-white">{m.is_deadline ? "Due " : ""}{dateLabel(at ?? when(m), m.all_day)}</span>}{priorityColor[m.priority] && <span data-testid={`mission-row-priority-${m.id}`} style={{ color: priorityColor[m.priority] ?? undefined }}>{priorityLabels[m.priority]}</span>}</span><Appreciate profile={profileById.get(m.profile_id ?? "")} testId={`mission-row-profile-${m.id}`} /></span><ChevronRight size={16} className="shrink-0 text-slate-400" /></button></li>; };
 
   return <main data-testid="vicequest-app" className="fixed inset-0 overflow-hidden bg-[#c4c9c4] text-zinc-100">
-    <div className={`absolute inset-0 ${slim ? "left-10" : "left-16"}`}><MissionMap missions={mapMissions} places={places} placeRings={placeRings} categories={categories} selectedId={selectedId} userPosition={userPosition} focus={focus} onSelect={(id) => { setSelectedId(id); setSelectedPlaceId(null); setTapPoint(null); setPanel({ kind: "closed" }); }} onSelectPlace={(id) => { setSelectedPlaceId(id); setSelectedId(null); setTapPoint(null); setPanel({ kind: "closed" }); }} onMapClick={handleMapClick} friendLocations={friendLocations} onSelectFriend={(id) => { setSelectedId(null); setSelectedPlaceId(null); setTapPoint(null); setViewFriendId(id); }} /></div>
+    <div className={`absolute inset-0 ${slim ? "left-10" : "left-16"}`}><MissionMap missions={mapMissions} places={places} placeRings={placeRings} categories={categories} selectedId={selectedId} userPosition={userPosition} focus={focus} onSelect={(id) => { setSelectedId(id); setSelectedPlaceId(null); setTapPoint(null); setPanel({ kind: "closed" }); }} onSelectPlace={(id) => { setSelectedPlaceId(id); setSelectedId(null); setTapPoint(null); setPanel({ kind: "closed" }); }} onMapClick={handleMapClick} friendLocations={friendLocations} onSelectFriend={(id) => { setSelectedId(null); setSelectedPlaceId(null); setTapPoint(null); setViewFriendId(id); }} sharePins={sharePins} onSelectShare={(id) => setReviewShareId(id)} /></div>
 
     <nav data-testid="category-rail" className={`vq-safe-top vq-safe-bottom absolute inset-y-0 left-0 z-[1100] flex ${slim ? "w-10" : "w-16"} flex-col items-center gap-2 transition-[width] duration-200 overflow-y-auto border-r border-white/10 bg-[#3a4458] pb-3`}>
       <button data-testid="drawer-friends-tab" title="Friends" onClick={() => togglePanel({ kind: "friends" })}
         className={`relative mb-1 flex ${slim ? "h-9" : "h-12"} w-full shrink-0 items-center justify-center border-b-[5px] transition-colors duration-150 ${panel.kind === "friends" ? "border-[#9fb3e0] bg-[#68749a] text-white" : "border-[#6b7593] bg-[#58637f] text-[#a9bbe6] active:bg-[#636e8c]"}`}>
         <Users size={slim ? 16 : 26} fill="currentColor" strokeWidth={1.4} />
-        {friends.some((f) => !f.setup_done) && <span data-testid="friends-tab-badge" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#ff2a85]" />}
+        {(friends.some((f) => !f.setup_done) || incomingShares.length > 0) && <span data-testid="friends-tab-badge" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#ff2a85]" />}
       </button>
       <div data-testid="logo-brand-mark" className={`mb-1 grid ${slim ? "h-7 w-7" : "h-10 w-10"} shrink-0 place-items-center rounded-lg border border-[#ff2a85] text-[#ff2a85]`}><Radar size={slim ? 14 : 20} /></div>
       <button data-testid="category-rail-all" title="All missions" onClick={() => togglePanel({ kind: "list", categoryId: null })} className={`${railBtn(panel.kind === "list" && panel.categoryId === null)} bg-[#4d5872]`}><Glyph name="compass" size={slim ? 14 : 20} /></button>
@@ -288,15 +295,16 @@ export default function Home() {
           </dl>
           {m.latitude === null && <div data-testid="mission-detail-unpinned" className="mt-4 rounded-xl bg-[#ffb35c]/15 p-3 text-sm text-[#ffe0b8]">{m.location ? "That address couldn't be found on the map." : "This mission isn't on the map yet."}<div className="mt-2 flex flex-wrap gap-2"><button data-testid="btn-place-on-map" onClick={() => { setPlacingId(m.id); setPanel({ kind: "closed" }); toast("Tap the map where this mission is"); }} className="rounded-lg bg-[#ffb35c] px-3 py-2 text-xs font-bold uppercase text-[#1b1020]">Place on map</button>{userPosition && <button data-testid="btn-place-at-my-location" onClick={() => patchMission.mutate({ id: m.id, changes: { latitude: userPosition[0], longitude: userPosition[1] } })} className="rounded-lg border border-[#ffb35c] px-3 py-2 text-xs font-bold uppercase text-[#ffb35c]">Use my location</button>}</div></div>}
         </div>
-        <div className="grid grid-cols-4 gap-2 border-t border-white/10 p-3">
+        <div className="grid grid-cols-5 gap-1 border-t border-white/10 p-3">
           <button data-testid="mission-detail-show-on-map" disabled={m.latitude === null} onClick={() => { setPanel({ kind: "closed" }); if (m.latitude !== null && m.longitude !== null) flyTo([m.latitude, m.longitude]); }} className="flex flex-col items-center gap-1 py-2 text-[10px] uppercase text-slate-200 disabled:opacity-30"><MapPin size={18} />Map</button>
           <button data-testid="mission-card-complete-checkbox" onClick={() => patchMission.mutate({ id: m.id, changes: { status: m.status === "completed" ? "active" : "completed" } })} className="flex flex-col items-center gap-1 py-2 text-[10px] uppercase text-emerald-300"><Check size={18} />{m.status === "completed" ? "Reopen" : "Done"}</button>
+          <button data-testid="mission-card-share-button" onClick={() => { if (friends.length === 0) { toast("Invite a friend first from the Friends tab"); return; } setSharingMissionId(m.id); }} className="flex flex-col items-center gap-1 py-2 text-[10px] uppercase text-[#9fb3e0]"><Send size={18} />Share</button>
           <button data-testid="mission-card-edit-button" onClick={() => { setEditingMissionId(m.id); setMissionDraft(missionToDraft(m)); setShowMissionForm(true); }} className="flex flex-col items-center gap-1 py-2 text-[10px] uppercase text-slate-200"><Pencil size={18} />Edit</button>
           <button data-testid="mission-card-delete-button" onClick={() => { if (window.confirm("Delete this mission?")) removeMission.mutate(m.id); }} className="flex flex-col items-center gap-1 py-2 text-[10px] uppercase text-rose-300"><Trash2 size={18} />Delete</button>
         </div>
       </>; })()}
 
-      {panel.kind === "friends" && <FriendsPanel friends={friends} myName={myName} onOpen={(id) => setViewFriendId(id)} onClose={() => setPanel({ kind: "closed" })} locations={friendLocations} />}
+      {panel.kind === "friends" && <FriendsPanel friends={friends} myName={myName} onOpen={(id) => setViewFriendId(id)} onClose={() => setPanel({ kind: "closed" })} locations={friendLocations} shares={incomingShares} onReview={(id) => setReviewShareId(id)} />}
       {panel.kind === "category-editor" && <CategoryEditor friends={friends} draft={categoryDraft} setDraft={setCategoryDraft} editing={Boolean(editingCategoryId)} pending={saveCategory.isPending} onSave={() => saveCategory.mutate()} onCancel={() => setPanel(editingCategoryId ? { kind: "list", categoryId: editingCategoryId } : { kind: "closed" })} onDelete={editingCategoryId ? () => { if (window.confirm("Delete this category? Its missions stay on your map.")) void apiDelete<void>(`/categories/${editingCategoryId}`).then(() => { refresh(); setPanel({ kind: "closed" }); }).catch(() => toast.error("Couldn't delete")); } : null} />}
     </aside>}
 
@@ -334,7 +342,9 @@ export default function Home() {
 
     {showMissionForm && <MissionForm draft={missionDraft} setDraft={setMissionDraft} categories={categories} profiles={profiles} places={places} email={user?.primaryEmailAddress?.emailAddress ?? "your account email"} editing={Boolean(editingMissionId)} editingId={editingMissionId} friends={friends} pending={saveMission.isPending} pushReady={Boolean(pushConfig?.subscribed)} onClose={() => setShowMissionForm(false)} onSave={() => saveMission.mutate(missionDraft)} onOpenScanner={() => setShowScanner(true)} />}
 
-    {viewFriendId && friends.some((f) => f.id === viewFriendId) && <FriendView friendId={viewFriendId} live={friendLocations.find((l) => l.friend_id === viewFriendId)} onClose={() => setViewFriendId(null)} onEditSettings={() => { const f = friends.find((x) => x.id === viewFriendId); if (f) setFriendSetup(f); }} />}
+    {viewFriendId && friends.some((f) => f.id === viewFriendId) && <FriendView friends={friends} myName={myName} friendId={viewFriendId} live={friendLocations.find((l) => l.friend_id === viewFriendId)} onClose={() => setViewFriendId(null)} onEditSettings={() => { const f = friends.find((x) => x.id === viewFriendId); if (f) setFriendSetup(f); }} />}
+    {sharingMissionId && missions.some((m) => m.id === sharingMissionId) && <ShareComposer friends={friends} myName={myName} mission={missions.find((m) => m.id === sharingMissionId)} onClose={() => setSharingMissionId(null)} />}
+    {reviewShareId && incomingShares.some((s) => s.id === reviewShareId) && <ShareReview key={reviewShareId} share={incomingShares.find((s) => s.id === reviewShareId) as IncomingShare} categories={categories} onClose={() => setReviewShareId(null)} onAccepted={(id) => setSelectedId(id)} />}
     {friendSetup && <FriendSettingsModal key={friendSetup.id} friend={friendSetup} onRemoved={() => setViewFriendId(null)} onClose={() => { setSetupSeen((s) => [...s, friendSetup.id]); setFriendSetup(null); }} />}
     {showCalendar && <CalendarView categories={categories} onClose={() => setShowCalendar(false)} onNewOnDay={(day) => openNewMission(null, null, "", "", day)} onOpenMission={(id) => { const m = missions.find((x) => x.id === id); if (m) { setShowCalendar(false); openMission(m, "upcoming"); } }} />}
     {showScanner && <div data-testid="modal-poster-scanner" className="fixed inset-0 z-[1300] flex items-end justify-center bg-black/50 sm:items-center"><div className="vq-safe-bottom vq-pop w-full max-w-lg rounded-t-[28px] bg-[#46526e] p-5 sm:rounded-[28px]"><div className="mb-4 flex items-start justify-between"><h2 data-testid="scanner-title" className="font-heading text-2xl font-black uppercase">Scan a poster</h2><button data-testid="scanner-close" onClick={() => setShowScanner(false)} className="p-1 text-slate-300"><X size={20} /></button></div><p className="text-sm text-slate-200">Take a photo or pick a screenshot. The title, date, time, place and price get filled in for you.</p><input data-testid="poster-file-input" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setScanFile(e.target.files?.[0] ?? null)} className="mt-4 block w-full text-sm text-slate-200 file:mr-3 file:rounded-full file:border-0 file:bg-cyan-300 file:px-4 file:py-2 file:font-bold file:text-[#1b1020]" />{scanResult && <div data-testid="scanner-result-preview" className="mt-4 rounded-2xl bg-white/10 p-3"><div className="font-bold">{scanResult.title || "Untitled event"}</div><p className="text-sm text-slate-300">{[scanResult.event_type, scanResult.location, scanResult.date, [scanResult.start_time, scanResult.end_time].filter(Boolean).join("–"), money(scanResult.cost)].filter(Boolean).join(" · ")}</p></div>}<div className="mt-5 flex gap-2"><button data-testid="btn-start-ocr-scan" disabled={!scanFile || scanPoster.isPending} onClick={() => scanFile && scanPoster.mutate(scanFile)} className="flex-1 rounded-2xl bg-cyan-300 py-3 font-bold uppercase text-[#1b1020] disabled:opacity-40">{scanPoster.isPending ? "Reading…" : "Read poster"}</button>{scanResult && <button data-testid="btn-import-scanned-mission" onClick={() => { setShowScanner(false); setShowMissionForm(true); }} className="flex-1 rounded-2xl bg-[#ff2a85] py-3 font-bold uppercase text-[#1b1020]">Use it</button>}</div></div></div>}

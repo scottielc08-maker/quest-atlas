@@ -3,7 +3,7 @@ import { CalendarDays, Check, ChevronRight, Copy, MapPinned, Navigation, Send, S
 import { useState } from "react";
 import { toast } from "sonner";
 import { apiPost } from "@/lib/api";
-import type { Friend, FriendInvite, FriendLocation } from "@/lib/types";
+import type { Friend, FriendInvite, FriendLocation, IncomingShare } from "@/lib/types";
 import { Glyph } from "@/components/categoryIcons";
 
 const shares = [
@@ -21,10 +21,13 @@ interface Props {
   onClose: () => void;
   /** Friends currently sharing their live location with me. */
   locations: FriendLocation[];
+  /** Pending missions friends shared with me. */
+  shares: IncomingShare[];
+  onReview: (shareId: string) => void;
 }
 
 /** Drawer content: the friends list with an invite link, or one friend's profile. */
-export default function FriendsPanel({ friends, myName, onOpen, onClose, locations }: Props) {
+export default function FriendsPanel({ friends, myName, onOpen, onClose, locations, shares: incoming, onReview }: Props) {
   const [link, setLink] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const invite = useMutation({
@@ -50,6 +53,13 @@ export default function FriendsPanel({ friends, myName, onOpen, onClose, locatio
           <button data-testid="friend-invite-copy" onClick={() => void copy()} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-white/15 py-2.5 text-xs font-bold uppercase text-white">{copied ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy</>}</button></div>
       </div> : <button data-testid="friend-invite-create" disabled={invite.isPending} onClick={() => invite.mutate()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#ff2a85] py-3 font-heading text-sm font-bold uppercase text-[#1b1020] disabled:opacity-60"><UserPlus size={16} /> {invite.isPending ? "Making link…" : "Invite a friend"}</button>}
     </div>
+    {incoming.length > 0 && <div data-testid="shared-with-you" className="border-t border-white/10">
+      <div className="px-4 pb-1 pt-3 font-mono text-[10px] uppercase tracking-[.18em] text-[#ffb35c]">Shared with you · {incoming.length}</div>
+      <ul>{incoming.map((s) => <li key={s.id}><button data-testid={`shared-row-${s.id}`} onClick={() => onReview(s.id)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left active:bg-white/10">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border-2 border-white text-white shadow-[0_0_10px_rgba(255,255,255,.7)]" style={{ backgroundColor: s.sender_color }}><Glyph name={s.sender_icon} size={15} /></span>
+        <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{s.mission.title}</span><span className="font-mono text-[10px] uppercase text-slate-300">{s.sender_name} · {s.kind === "invite" ? "invite" : "suggestion"}</span></span>
+        <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold uppercase text-[#2f3850]">Review</span></button></li>)}</ul>
+    </div>}
     <ul data-testid="friends-list" className="flex-1 overflow-y-auto border-t border-white/10">
       {friends.map((f) => <li key={f.id}><button data-testid={`friend-row-${f.id}`} onClick={() => onOpen(f.id)} className="flex w-full items-center gap-3 border-b border-white/10 px-4 py-3 text-left transition-colors active:bg-white/10">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white" style={{ backgroundColor: f.color }}><Glyph name={f.icon} size={19} /></span>

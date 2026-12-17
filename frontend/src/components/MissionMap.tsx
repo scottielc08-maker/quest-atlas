@@ -2,7 +2,7 @@ import maplibregl, { type StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useMemo, useRef } from "react";
 import { friendDotHtml, markerHtml, placeMarkerHtml } from "@/components/categoryIcons";
-import type { Category, Mission, Place, FriendLocation } from "@/lib/types";
+import type { Category, Mission, Place, FriendLocation, IconName } from "@/lib/types";
 
 export type LatLng = [number, number];
 
@@ -21,6 +21,9 @@ interface MissionMapProps {
   /** Friends who let me see their live location. */
   friendLocations?: FriendLocation[];
   onSelectFriend?: (friendId: string) => void;
+  /** Temporary pins for missions friends shared with me (pending accept/deny). */
+  sharePins?: Array<{ id: string; latitude: number; longitude: number; color: string; icon: IconName; title: string }>;
+  onSelectShare?: (shareId: string) => void;
 }
 
 const FALLBACK: LatLng = [51.0447, -114.0719];
@@ -49,15 +52,16 @@ const STYLE: StyleSpecification = {
   ],
 };
 
-export default function MissionMap({ missions, places, placeRings, categories, selectedId, userPosition, focus, onSelect, onSelectPlace, onMapClick, friendLocations = [], onSelectFriend }: MissionMapProps) {
+export default function MissionMap({ missions, places, placeRings, categories, selectedId, userPosition, focus, onSelect, onSelectPlace, onMapClick, friendLocations = [], onSelectFriend, sharePins = [], onSelectShare }: MissionMapProps) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const markers = useRef<maplibregl.Marker[]>([]);
   const userMarker = useRef<maplibregl.Marker | null>(null);
   const friendMarkers = useRef<maplibregl.Marker[]>([]);
+  const shareMarkers = useRef<maplibregl.Marker[]>([]);
   const framed = useRef(false);
-  const handlers = useRef({ onSelect, onSelectPlace, onMapClick, onSelectFriend });
-  handlers.current = { onSelect, onSelectPlace, onMapClick, onSelectFriend };
+  const handlers = useRef({ onSelect, onSelectPlace, onMapClick, onSelectFriend, onSelectShare });
+  handlers.current = { onSelect, onSelectPlace, onMapClick, onSelectFriend, onSelectShare };
   const categoryById = useMemo(() => new globalThis.Map(categories.map((c) => [c.id, c])), [categories]);
 
   useEffect(() => {
@@ -92,6 +96,23 @@ export default function MissionMap({ missions, places, placeRings, categories, s
       ...missions.filter((m) => m.latitude !== null && m.longitude !== null && !(m.place_id && places.some((p) => p.id === m.place_id))).map((m) => add(markerHtml(categoryById.get(m.category_id ?? ""), m.id === selectedId), m.longitude as number, m.latitude as number, m.title, () => handlers.current.onSelect(m.id), `map-marker-blip-${m.id}`)),
     ];
   }, [missions, places, placeRings, categoryById, selectedId]);
+
+  // Shared-with-me pins: sender's colour + icon inside a white glowing, pulsing ring until accepted or denied.
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance) return;
+    shareMarkers.current.forEach((m) => m.remove());
+    shareMarkers.current = sharePins.map((p) => {
+      const el = document.createElement("button");
+      el.className = "vq-share";
+      el.style.setProperty("--share-color", p.color);
+      el.dataset.testid = `map-share-${p.id}`;
+      el.title = `${p.title} — shared with you`;
+      el.innerHTML = `<span class="vq-share__pin">${friendDotHtml(p.icon)}</span>`;
+      el.addEventListener("click", (event) => { event.stopPropagation(); handlers.current.onSelectShare?.(p.id); });
+      return new maplibregl.Marker({ element: el }).setLngLat([p.longitude, p.latitude]).addTo(instance);
+    });
+  }, [sharePins]);
 
   // Friends' live dots, coloured with their friend colour; faded once the position is over 15 minutes old.
   useEffect(() => {

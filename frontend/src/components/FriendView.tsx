@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Bookmark, CalendarDays, Clock, DollarSign, Lock, MapPin, Settings2, Users, X } from "lucide-react";
+import { ArrowLeft, Bookmark, CalendarDays, Clock, DollarSign, Lock, MapPin, Plus, Settings2, Users, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { apiGet } from "@/lib/api";
-import type { CalendarEntry, Category, FriendLocation, FriendView as FriendViewData, Mission } from "@/lib/types";
+import type { CalendarEntry, Category, Friend, FriendLocation, FriendView as FriendViewData, Mission } from "@/lib/types";
 import MissionMap from "@/components/MissionMap";
+import ShareComposer from "@/components/ShareComposer";
 import CalendarView from "@/components/CalendarView";
 import { MissionPhotoImage } from "@/components/MissionPhoto";
 import { CategoryGlyph, Glyph } from "@/components/categoryIcons";
@@ -17,6 +18,8 @@ const when = (m: Mission) => m.next_occurrence ?? m.due_date;
 const priorityText: Record<string, { label: string; color: string } | undefined> = { high: { label: "High priority", color: "#ffb35c" }, critical: { label: "Critical", color: "#ff5c5c" } };
 
 interface Props {
+  friends: Friend[];
+  myName: string;
   friendId: string;
   live: FriendLocation | undefined;
   onClose: () => void;
@@ -24,11 +27,12 @@ interface Props {
 }
 
 /** A friend's page as they've allowed me to see it: their map, categories, upcoming events and calendar. */
-export default function FriendView({ friendId, live, onClose, onEditSettings }: Props) {
+export default function FriendView({ friends, myName, friendId, live, onClose, onEditSettings }: Props) {
   const { data, isLoading, isError } = useQuery({ queryKey: ["friend-view", friendId], queryFn: () => apiGet<FriendViewData>(`/friends/${friendId}/view`), refetchInterval: 60000 });
   const [panel, setPanel] = useState<Panel>({ kind: "closed" });
   const [placeId, setPlaceId] = useState<string | null>(null);
   const [showCalendar, setShowCalendar] = useState(false);
+  const [compose, setCompose] = useState<{ point: { latitude: number; longitude: number } | null } | null>(null);
   const [focus, setFocus] = useState<{ point: [number, number]; key: number } | null>(null);
   const range = useMemo(() => { const s = new Date(Date.now() - 3600000); return { s: s.toISOString(), e: new Date(s.getTime() + 30 * DAY).toISOString() }; }, []);
   const upcoming = useQuery({ queryKey: ["friend-upcoming", friendId], queryFn: () => apiGet<CalendarEntry[]>(`/friends/${friendId}/calendar?start=${encodeURIComponent(range.s)}&end=${encodeURIComponent(range.e)}`), enabled: Boolean(data?.can_calendar) }).data ?? [];
@@ -53,7 +57,7 @@ export default function FriendView({ friendId, live, onClose, onEditSettings }: 
 
   return <div data-testid="friend-view" className="fixed inset-0 z-[1200] overflow-hidden bg-[#c4c9c4] text-zinc-100">
     {data?.can_map ? <div className="absolute inset-0 left-16"><MissionMap missions={missions} places={places} placeRings={NO_RINGS} categories={categories} selectedId={selectedMission?.id ?? null} userPosition={null} focus={focus}
-      onSelect={(id) => openMission(id, { kind: "closed" })} onSelectPlace={(id) => { setPlaceId(id); setPanel({ kind: "closed" }); }} onMapClick={() => { setPlaceId(null); }} friendLocations={liveDots} /></div>
+      onSelect={(id) => openMission(id, { kind: "closed" })} onSelectPlace={(id) => { setPlaceId(id); setPanel({ kind: "closed" }); }} onMapClick={(latitude, longitude) => { setPlaceId(null); if (data?.can_send) setCompose({ point: { latitude, longitude } }); }} friendLocations={liveDots} /></div>
       : <div className="absolute inset-0 left-16 grid place-items-center bg-gradient-to-b from-[#4b5672] to-[#353f57] p-8">
         {isLoading ? <span className="font-heading text-lg font-bold uppercase text-slate-200">Loading {name}'s page…</span>
           : <div data-testid="friend-view-map-locked" className="max-w-xs text-center"><Lock size={30} className="mx-auto text-[#9fb3e0]" /><h3 className="mt-3 font-heading text-2xl font-black uppercase">{isError ? "Couldn't load" : nothingShared ? `${name} isn't sharing yet` : "Map not shared"}</h3>
@@ -114,6 +118,8 @@ export default function FriendView({ friendId, live, onClose, onEditSettings }: 
       {missions.filter((m) => m.place_id === place.id).slice(0, 3).map((m) => <button key={m.id} onClick={() => openMission(m.id, { kind: "closed" })} className="mt-2 block w-full truncate rounded-lg bg-white/10 px-3 py-2 text-left text-sm font-semibold">{m.title}</button>)}
     </div>}
 
+    {data?.can_send && <button data-testid="friend-view-send" title={`Send a mission to ${name}`} onClick={() => setCompose({ point: null })} className="vq-safe-bottom absolute bottom-5 right-4 z-[14] grid h-14 w-14 place-items-center rounded-full bg-[#ff2a85] text-[#1b1020] shadow-[0_8px_24px_rgba(255,42,133,.45)] transition-transform duration-150 active:scale-90"><Plus size={26} strokeWidth={2.6} /></button>}
+    {compose && <ShareComposer friends={friends} myName={myName} friendId={friendId} point={compose.point} onClose={() => setCompose(null)} />}
     {showCalendar && data?.can_calendar && <CalendarView categories={categories} source={`/friends/${friendId}/calendar`} label={`${name}'s calendar`} onClose={() => setShowCalendar(false)} onOpenMission={(id) => { setShowCalendar(false); openMission(id, { kind: "closed" }); }} />}
   </div>;
 }

@@ -28,6 +28,7 @@ INDEXES: dict[str, list[IndexModel]] = {
     "stats": [IndexModel([("user_id", ASCENDING)], name="stat_user")],
     "push_subscriptions": [IndexModel([("id", ASCENDING)], name="push_id", unique=True), IndexModel([("user_id", ASCENDING)], name="push_user")],
     "friends": [IndexModel([("id", ASCENDING)], name="friend_id", unique=True), IndexModel([("user_id", ASCENDING), ("friend_user_id", ASCENDING)], name="friend_pair", unique=True), IndexModel([("friend_user_id", ASCENDING), ("allow_location", ASCENDING)], name="friend_target_location")],
+    "shares": [IndexModel([("id", ASCENDING)], name="share_id", unique=True), IndexModel([("recipient_id", ASCENDING), ("status", ASCENDING)], name="share_recipient_status")],
     "locations": [IndexModel([("user_id", ASCENDING)], name="location_user", unique=True)],
     "friend_invites": [IndexModel([("token", ASCENDING)], name="invite_token", unique=True), IndexModel([("expires_at", ASCENDING)], name="invite_ttl", expireAfterSeconds=0)],
     "geocode_cache": [IndexModel([("query", ASCENDING)], name="geocode_query", unique=True)],

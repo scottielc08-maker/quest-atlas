@@ -159,7 +159,7 @@ async def friend_view(friend_id: str, user: CurrentUser):
     me = user["user_id"]
     mine, theirs = await _access(friend_id, me)
     can_map, can_calendar = bool(theirs.get("allow_map")), bool(theirs.get("allow_calendar"))
-    view = FriendView(friend=Friend(**mine), can_map=can_map, can_calendar=can_calendar)
+    view = FriendView(friend=Friend(**mine), can_map=can_map, can_calendar=can_calendar, can_send=bool(theirs.get("allow_missions")))
     if not (can_map or can_calendar):
         return view
     owner = mine["friend_user_id"]

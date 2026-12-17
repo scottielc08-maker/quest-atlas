@@ -94,6 +94,7 @@ class FriendView(BaseModel):
     friend: Friend  # my link to them (my name/colour/icon for them)
     can_map: bool
     can_calendar: bool
+    can_send: bool = False  # they accept missions/events from me
     categories: list[Category] = Field(default_factory=list)
     missions: list[Mission] = Field(default_factory=list)
     places: list[Place] = Field(default_factory=list)

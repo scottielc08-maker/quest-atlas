@@ -170,7 +170,58 @@ export interface FriendView {
   friend: Friend;
   can_map: boolean;
   can_calendar: boolean;
+  can_send: boolean;
   categories: Category[];
   missions: Mission[];
   places: Place[];
+}
+
+export type ShareKind = "suggest" | "invite";
+
+export interface ShareMission {
+  title: string;
+  description: string;
+  location: string;
+  latitude: number | null;
+  longitude: number | null;
+  due_date: string | null;
+  end_date: string | null;
+  all_day: boolean;
+  timezone: string;
+  cost: number | null;
+  priority: Priority;
+}
+
+export interface ShareCreate {
+  kind: ShareKind;
+  appreciate: boolean;
+  mission_id?: string | null;
+  mission?: Partial<ShareMission> & { title: string };
+  message: string;
+}
+
+export interface Share {
+  id: string;
+  kind: ShareKind;
+  status: "pending" | "accepted" | "denied";
+  mission: ShareMission;
+  created_at: string;
+}
+
+export interface IncomingShare {
+  id: string;
+  kind: ShareKind;
+  appreciate: boolean;
+  message: string;
+  mission: ShareMission;
+  created_at: string;
+  friend_id: string;
+  sender_name: string;
+  sender_color: string;
+  sender_icon: IconName;
+}
+
+export interface ShareResult {
+  status: "pending" | "accepted" | "denied";
+  mission_id: string | null;
 }
