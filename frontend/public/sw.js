@@ -23,7 +23,8 @@ self.addEventListener("notificationclick", (event) => {
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     const open = windows.find((c) => c.url.startsWith(self.location.origin));
-    if (open) { await open.focus(); return; }
+    // App already open: focus it and tell it where to go (e.g. straight to a shared mission's Accept/Deny).
+    if (open) { await open.focus(); open.postMessage({ type: "vq-open", url: target }); return; }
     if (self.clients.openWindow) await self.clients.openWindow(target);
   })());
 });

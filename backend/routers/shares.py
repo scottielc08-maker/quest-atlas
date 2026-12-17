@@ -1,5 +1,6 @@
+import logging
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -7,20 +8,43 @@ from fastapi import APIRouter, Depends, HTTPException
 from clerk_auth import require_user
 from lib.db import db
 from lib.friends import alert_from_friend
+from lib.schedule import local_label
 from models.extras import Profile
 from models.missions import MissionCreate, Notification
-from models.shares import IncomingShare, Share, ShareCreate, ShareMission, ShareRespond, ShareResult
+from models.shares import IncomingShare, SentShare, Share, ShareCreate, ShareMission, ShareRespond, ShareResult
 from routers.missions import _geocode, _mission_out, create_mission
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 CurrentUser = Annotated[dict, Depends(require_user)]
-VERB = {"suggest": "suggested", "invite": "invited you to"}
+def _thing(mission: dict | ShareMission) -> str:
+    """A share with a date is an event, otherwise a mission (matches how the app labels them)."""
+    due = mission.get("due_date") if isinstance(mission, dict) else mission.due_date
+    return "event" if due else "mission"
 
 
-async def _notify(recipient: str, sender: str, title: str, body: str, tag: str) -> None:
-    """In-app notification plus push/email per the recipient's alert preference for this friend."""
-    await db.notifications.insert_one(Notification(user_id=recipient, mission_id="", title=title, message=body, delivery_channel="in_app").model_dump())
-    await alert_from_friend(recipient, sender, title, body, tag)
+def _incoming_text(sender: str, kind: str, mission: ShareMission, message: str) -> tuple[str, str]:
+    thing = _thing(mission)
+    article = "an" if thing == "event" else "a"
+    headline = f"{sender} invited you to {article} {thing}: {mission.title}" if kind == "invite" else f"{sender} suggested {article} {thing}: {mission.title}"
+    return headline, (f"“{message}” — " if message else "") + "Open ViceQuest to accept or deny it."
+
+
+def _reply_text(who: str, status: str, mission: dict, note: str) -> tuple[str, str]:
+    """e.g. Dale denied your mission: Look for apartments. 'sorry, I'm busy until Monday'"""
+    thing = _thing(mission)
+    title = f"{who} {status} your {thing}"
+    body = f"{who} {status} your {thing}: {mission['title']}." + (f" '{note}'" if note else "")
+    return title, body
+
+
+async def _notify(recipient: str, sender: str, title: str, body: str, tag: str, url: str = "/", share_id: str | None = None) -> None:
+    """In-app notification always; push and/or email per the recipient's alert preference for this friend."""
+    await db.notifications.insert_one(Notification(user_id=recipient, mission_id="", share_id=share_id, title=title, message=body, delivery_channel="in_app").model_dump())
+    try:
+        await alert_from_friend(recipient, sender, title, body, tag, url)
+    except Exception as exc:  # an alert failure must never undo the share or the reply
+        logger.warning("Friend alert failed: %s", exc)
 
 
 @router.post("/friends/{friend_id}/shares", response_model=Share)
@@ -46,10 +70,11 @@ async def send_share(friend_id: str, body: ShareCreate, user: CurrentUser):
         point = await _geocode(snapshot.location, None)
         if point:
             snapshot.latitude, snapshot.longitude = point
-    share = Share(sender_id=me, recipient_id=mine["friend_user_id"], kind=body.kind, appreciate=body.appreciate, message=body.message.strip(), mission=snapshot)
+    share = Share(sender_id=me, recipient_id=mine["friend_user_id"], kind=body.kind, appreciate=body.appreciate, message=body.message.strip(), mission=snapshot, group_id=body.group_id, source_mission_id=body.mission_id)
     await db.shares.insert_one(share.model_dump())
     sender_name = theirs["name"]  # how the recipient knows me
-    await _notify(share.recipient_id, me, f"{sender_name} {VERB[share.kind]} {snapshot.title}", share.message or "Open ViceQuest to accept or deny it.", f"share-{share.id}")
+    title, body_text = _incoming_text(sender_name, share.kind, snapshot, share.message)
+    await _notify(share.recipient_id, me, title, body_text, f"share-{share.id}", f"/?share={share.id}", share.id)
     return share
 
 
@@ -100,7 +125,7 @@ async def accept_share(share_id: str, body: ShareRespond, user: CurrentUser):
     await db.shares.update_one({"id": share_id}, {"$set": {"accepted_mission_id": mission.id}})
     sender_link = await db.friends.find_one({"user_id": share["sender_id"], "friend_user_id": me}, {"_id": 0, "name": 1})
     who = (sender_link or {}).get("name", "Your friend")
-    await _notify(share["sender_id"], me, f"{who} accepted {snap.title}", body.note.strip() or "It's on their map now.", f"share-reply-{share_id}")
+    await _notify(share["sender_id"], me, *_reply_text(who, "accepted", share["mission"], body.note.strip()), f"share-reply-{share_id}", "/?shares=sent")
     return ShareResult(status="accepted", mission_id=mission.id)
 
 
@@ -111,5 +136,46 @@ async def deny_share(share_id: str, body: ShareRespond, user: CurrentUser):
     await db.shares.update_one({"id": share_id, "status": "pending"}, {"$set": {"status": "denied", "note": body.note.strip(), "responded_at": datetime.now(timezone.utc)}})
     sender_link = await db.friends.find_one({"user_id": share["sender_id"], "friend_user_id": me}, {"_id": 0, "name": 1})
     who = (sender_link or {}).get("name", "Your friend")
-    await _notify(share["sender_id"], me, f"{who} passed on {share['mission']['title']}", body.note.strip() or "Maybe next time.", f"share-reply-{share_id}")
+    await _notify(share["sender_id"], me, *_reply_text(who, "denied", share["mission"], body.note.strip()), f"share-reply-{share_id}", "/?shares=sent")
     return ShareResult(status="denied")
+
+
+@router.get("/shares/sent", response_model=list[SentShare])
+async def sent_shares(user: CurrentUser):
+    """Everything I've shared (newest first) with each friend's reply — grouped invites share a group_id."""
+    me = user["user_id"]
+    shares = await db.shares.find({"sender_id": me}, {"_id": 0}).sort("created_at", -1).to_list(300)
+    links = {d["friend_user_id"]: d for d in await db.friends.find({"user_id": me, "friend_user_id": {"$in": list({s["recipient_id"] for s in shares})}}, {"_id": 0}).to_list(500)}
+    out = []
+    for s in shares:
+        link = links.get(s["recipient_id"])
+        out.append(SentShare(id=s["id"], group_id=s.get("group_id"), source_mission_id=s.get("source_mission_id"), kind=s["kind"], title=s["mission"]["title"], status=s["status"], note=s.get("note", ""),
+                             created_at=s["created_at"], responded_at=s.get("responded_at"), friend_id=link["id"] if link else None,
+                             recipient_name=link["name"] if link else "Former friend", recipient_color=link["color"] if link else "#64748b", recipient_icon=link["icon"] if link else "person"))
+    return out
+
+
+async def remind_unanswered_invites() -> int:
+    """Cron: once per invite, nudge a friend who hasn't answered when the event is less than a day away.
+
+    Idempotent: `reminded_at` is claimed atomically before sending, so overlapping ticks never double-send.
+    """
+    now = datetime.now(timezone.utc)
+    sent = 0
+    due = await db.shares.find({"kind": "invite", "status": "pending", "reminded_at": None,
+                                "mission.due_date": {"$gt": now, "$lte": now + timedelta(hours=24)},
+                                "created_at": {"$lte": now - timedelta(hours=1)}}, {"_id": 0}).to_list(500)
+    for share in due:
+        claimed = await db.shares.update_one({"id": share["id"], "reminded_at": None, "status": "pending"}, {"$set": {"reminded_at": now}})
+        if claimed.modified_count == 0:
+            continue
+        link = await db.friends.find_one({"user_id": share["recipient_id"], "friend_user_id": share["sender_id"]}, {"_id": 0, "name": 1})
+        if not link:
+            continue  # unfriended since; nothing to remind
+        mission = share["mission"]
+        when_date, when_time = local_label(mission["due_date"], mission.get("timezone"), mission.get("all_day", False))
+        title = f"{link['name']} is still waiting on your answer"
+        body = f"{link['name']} invited you to {mission['title']} — {when_date}{'' if mission.get('all_day') else f' at {when_time}'}. Accept or deny?"
+        await _notify(share["recipient_id"], share["sender_id"], title, body, f"share-remind-{share['id']}", f"/?share={share['id']}", share["id"])
+        sent += 1
+    return sent

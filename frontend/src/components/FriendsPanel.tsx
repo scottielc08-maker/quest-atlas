@@ -1,9 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
-import { CalendarDays, Check, ChevronRight, Copy, MapPinned, Navigation, Send, Share2, UserPlus, Users, X } from "lucide-react";
+import { CalendarDays, Check, ChevronRight, Inbox, Copy, MapPinned, Navigation, Send, Share2, UserPlus, Users, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { apiPost } from "@/lib/api";
-import type { Friend, FriendInvite, FriendLocation, IncomingShare } from "@/lib/types";
+import type { Friend, FriendInvite, FriendLocation, IncomingShare, SentShare } from "@/lib/types";
+import PendingShares from "@/components/PendingShares";
 import { Glyph } from "@/components/categoryIcons";
 
 const shares = [
@@ -24,10 +25,14 @@ interface Props {
   /** Pending missions friends shared with me. */
   shares: IncomingShare[];
   onReview: (shareId: string) => void;
+  sent: SentShare[];
+  /** Pending-shares view (null = friends list). */
+  sharesView: "incoming" | "sent" | null;
+  setSharesView: (view: "incoming" | "sent" | null) => void;
 }
 
 /** Drawer content: the friends list with an invite link, or one friend's profile. */
-export default function FriendsPanel({ friends, myName, onOpen, onClose, locations, shares: incoming, onReview }: Props) {
+export default function FriendsPanel({ friends, myName, onOpen, onClose, locations, shares: incoming, onReview, sent, sharesView, setSharesView }: Props) {
   const [link, setLink] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const invite = useMutation({
@@ -43,8 +48,12 @@ export default function FriendsPanel({ friends, myName, onOpen, onClose, locatio
   const copy = async () => { if (!link) return; await navigator.clipboard.writeText(link); setCopied(true); window.setTimeout(() => setCopied(false), 1800); };
   const liveOf = (id: string) => locations.find((l) => l.friend_id === id);
 
+  if (sharesView) return <PendingShares tab={sharesView} setTab={setSharesView} incoming={incoming} sent={sent} onReview={onReview} onBack={() => setSharesView(null)} />;
+
   return <>
-    <div className="flex items-start justify-between gap-2 px-4 pb-3 pt-4"><div><div className="font-mono text-[10px] uppercase tracking-[.18em] text-[#9fb3e0]">Your crew</div><h2 data-testid="friends-title" className="font-heading text-3xl font-black uppercase leading-tight">Friends</h2></div><button data-testid="friends-close" onClick={onClose} className="p-2 text-slate-300"><X size={20} /></button></div>
+    <div className="flex items-start justify-between gap-2 px-4 pb-3 pt-4"><div><div className="font-mono text-[10px] uppercase tracking-[.18em] text-[#9fb3e0]">Your crew</div><h2 data-testid="friends-title" className="font-heading text-3xl font-black uppercase leading-tight">Friends</h2></div>
+      <div className="flex items-center gap-1"><button data-testid="btn-pending-shares" title="Pending shares" onClick={() => setSharesView("incoming")} className="relative grid h-10 w-10 place-items-center rounded-full bg-white/10 text-white transition-transform duration-150 active:scale-90"><Inbox size={18} />{incoming.length > 0 && <span data-testid="pending-shares-count" className="absolute -right-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-[#ff2a85] px-1 text-[10px] font-black text-[#1b1020]">{incoming.length}</span>}</button>
+        <button data-testid="friends-close" onClick={onClose} className="p-2 text-slate-300"><X size={20} /></button></div></div>
     <div className="px-4 pb-3">
       {link ? <div data-testid="friend-invite-box" className="vq-pop rounded-2xl bg-white/10 p-3">
         <div className="font-mono text-[10px] uppercase tracking-[.18em] text-slate-300">Invite link · works for 7 days</div>

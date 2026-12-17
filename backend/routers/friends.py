@@ -11,8 +11,8 @@ from lib.db import db
 from lib.push import send_push
 from models.extras import Place
 from models.friends import INVITE_LIFETIME, LOCATION_MAX_AGE, Friend, FriendInvite, FriendLocation, FriendView, FriendPatch, InviteAccept, InviteCreate, LocationIn, LocationStatus
-from models.missions import CalendarEntry, Category, MissionPhoto, Notification
-from routers.missions import NO_PHOTO, _mission_out, calendar_entries
+from models.missions import CalendarEntry, Category, Mission, MissionCreate, MissionPhoto, Notification
+from routers.missions import NO_PHOTO, _mission_out, calendar_entries, create_mission
 
 router = APIRouter()
 CurrentUser = Annotated[dict, Depends(require_user)]
@@ -193,3 +193,30 @@ async def friend_mission_photo(friend_id: str, mission_id: str, user: CurrentUse
     if not doc or not doc.get("photo"):
         raise HTTPException(status_code=404, detail="No photo for this mission")
     return MissionPhoto(photo=doc["photo"])
+
+
+
+@router.post("/friends/{friend_id}/missions/{mission_id}/copy", response_model=Mission)
+async def copy_friend_mission(friend_id: str, mission_id: str, user: CurrentUser):
+    """"Join their event": copy a mission I can see on a friend's page into my own missions (General)."""
+    me = user["user_id"]
+    mine, theirs = await _access(friend_id, me)
+    can_map, can_calendar = bool(theirs.get("allow_map")), bool(theirs.get("allow_calendar"))
+    if not (can_map or can_calendar):
+        raise HTTPException(status_code=404, detail="Mission not found")
+    scope, _ = await _visible_scope(mine["friend_user_id"], me)
+    doc = await db.missions.find_one({**scope, "id": mission_id, **({} if can_map else {"due_date": {"$ne": None}})}, NO_PHOTO)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Mission not found")
+    src = _mission_out(doc)
+    keep_place = can_map  # calendar-only viewers never get the location
+    note = f"Joined from {mine['name']}'s page."
+    start = src.next_occurrence or src.due_date  # one copy of their next date, not their repeat rule
+    copy = MissionCreate(
+        title=src.title, description=f"{src.description}\n\n{note}".strip() if src.description else note,
+        location=src.location if keep_place else "", latitude=src.latitude if keep_place else None, longitude=src.longitude if keep_place else None,
+        priority=src.priority, due_date=start, end_date=(start + (src.end_date - src.due_date)) if (start and src.end_date and src.due_date) else src.end_date, all_day=src.all_day, timezone=src.timezone,
+        is_deadline=src.is_deadline, cost=src.cost,
+        reminder_channels=["push"] if (src.due_date and not src.is_deadline) else [], reminder_intervals=["3d"] if (src.due_date and not src.is_deadline) else [],
+    )
+    return await create_mission(copy, user)

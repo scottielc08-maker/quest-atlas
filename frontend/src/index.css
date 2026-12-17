@@ -142,6 +142,11 @@
 .vq-place { display: grid; place-items: center; width: calc(var(--blip) * .97); height: calc(var(--blip) * .97); border-radius: 5px; background: #fff; color: #2f3850; border: 2px solid #2f3850; box-shadow: 0 2px 5px rgba(20, 40, 60, .3); }
 .vq-place svg { width: 60%; height: 60%; }
 .vq-place--ring { box-shadow: 0 0 0 3px #fff, 0 0 0 7px var(--ring), 0 2px 8px rgba(20, 40, 60, .35); }
+.vq-marker { position: relative; }
+.vq-going { position: absolute; right: -9px; bottom: -6px; display: flex; align-items: center; padding: 1px; border-radius: 9999px; background: #2a3142; box-shadow: 0 1px 4px rgba(0,0,0,.4); pointer-events: none; }
+.vq-going i { display: block; width: 8px; height: 8px; border-radius: 9999px; border: 1.5px solid #fff; margin-left: -3px; }
+.vq-going i:first-child { margin-left: 0; }
+.vq-going b { padding: 0 3px 0 2px; font: 800 8px/8px "DM Sans Variable", sans-serif; color: #fff; }
 .vq-share { cursor: pointer; }
 .vq-share__pin { position: relative; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--share-color); color: #fff; border: 2px solid #fff; box-shadow: 0 0 10px 3px rgba(255,255,255,.85), 0 2px 8px rgba(0,0,0,.35); animation: vq-share-glow 1.6s ease-in-out infinite; }
 .vq-share__pin::before, .vq-share__pin::after { content: ""; position: absolute; inset: -6px; border-radius: 14px; border: 3px solid #fff; animation: vq-share-ring 1.8s ease-out infinite; pointer-events: none; }

@@ -34,6 +34,8 @@ class ShareCreate(BaseModel):
     # …or send a brand-new one (e.g. from the + on a friend's map).
     mission: ShareMission | None = None
     message: str = Field(default="", max_length=300)
+    # Same id on every copy of a group invite, so replies can be shown together.
+    group_id: str | None = Field(default=None, max_length=64)
 
 
 class Share(BaseModel):
@@ -47,6 +49,9 @@ class Share(BaseModel):
     status: ShareStatus = "pending"
     note: str = ""  # recipient's reply note
     accepted_mission_id: str | None = None
+    group_id: str | None = None
+    source_mission_id: str | None = None
+    reminded_at: UtcDatetime | None = None  # the one "still waiting" nudge
     created_at: UtcDatetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     responded_at: UtcDatetime | None = None
 
@@ -73,3 +78,20 @@ class ShareRespond(BaseModel):
 class ShareResult(BaseModel):
     status: ShareStatus
     mission_id: str | None = None
+
+
+class SentShare(BaseModel):
+    """A share I sent, with the recipient drawn in MY colours/icon for them and their reply."""
+    id: str
+    group_id: str | None
+    source_mission_id: str | None
+    kind: ShareKind
+    title: str
+    status: ShareStatus
+    note: str
+    created_at: UtcDatetime
+    responded_at: UtcDatetime | None
+    friend_id: str | None
+    recipient_name: str
+    recipient_color: str
+    recipient_icon: IconName

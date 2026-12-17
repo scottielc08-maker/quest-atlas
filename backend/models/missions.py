@@ -138,6 +138,7 @@ class Notification(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid4()))
     user_id: str
     mission_id: str
+    share_id: str | None = None  # set for friend-share alerts; tapping opens Accept/Deny
     title: str
     message: str
     level: Literal["warning", "urgent", "overdue"] = "warning"

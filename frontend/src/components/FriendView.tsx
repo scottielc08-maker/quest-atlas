@@ -1,8 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { ArrowLeft, Bookmark, CalendarDays, Clock, DollarSign, Lock, MapPin, Plus, Settings2, Users, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import { apiGet } from "@/lib/api";
-import type { CalendarEntry, Category, Friend, FriendLocation, FriendView as FriendViewData, Mission } from "@/lib/types";
+import { apiGet, apiPost } from "@/lib/api";
+import type { CalendarEntry, Category, Friend, FriendLocation, Mission as MissionT, FriendView as FriendViewData, Mission } from "@/lib/types";
 import MissionMap from "@/components/MissionMap";
 import ShareComposer from "@/components/ShareComposer";
 import CalendarView from "@/components/CalendarView";
@@ -32,6 +33,12 @@ export default function FriendView({ friends, myName, friendId, live, onClose, o
   const [panel, setPanel] = useState<Panel>({ kind: "closed" });
   const [placeId, setPlaceId] = useState<string | null>(null);
   const [showCalendar, setShowCalendar] = useState(false);
+  const queryClient = useQueryClient();
+  const join = useMutation({
+    mutationFn: (missionId: string) => apiPost<MissionT>(`/friends/${friendId}/missions/${missionId}/copy`, {}),
+    onSuccess: (m) => { ["missions", "calendar"].forEach((key) => void queryClient.invalidateQueries({ queryKey: [key] })); toast.success(`${m.title} added to your missions`); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't add it"),
+  });
   const [compose, setCompose] = useState<{ point: { latitude: number; longitude: number } | null } | null>(null);
   const [focus, setFocus] = useState<{ point: [number, number]; key: number } | null>(null);
   const range = useMemo(() => { const s = new Date(Date.now() - 3600000); return { s: s.toISOString(), e: new Date(s.getTime() + 30 * DAY).toISOString() }; }, []);
@@ -108,6 +115,7 @@ export default function FriendView({ friends, myName, friendId, live, onClose, o
           </dl>
           {m.has_photo && <MissionPhotoImage missionId={m.id} version={m.updated_at} path={`/friends/${friendId}/missions/${m.id}/photo`} />}
           {m.description && <p data-testid="friend-mission-description" className="mt-4 whitespace-pre-line text-[15px] leading-6 text-slate-200">{m.description}</p>}
+          <button data-testid="friend-mission-join" disabled={join.isPending} onClick={() => join.mutate(m.id)} className="mt-5 mr-2 inline-flex items-center gap-1.5 rounded-full bg-[#ff2a85] px-4 py-2 text-xs font-bold uppercase text-[#1b1020] disabled:opacity-50"><Plus size={14} />{join.isPending ? "Adding…" : m.is_event ? "Join — add to my missions" : "Add to my missions"}</button>
           {m.latitude !== null && m.longitude !== null && <button data-testid="friend-mission-show-on-map" onClick={() => setFocus({ point: [m.latitude as number, m.longitude as number], key: Date.now() })} className="mt-5 rounded-full bg-white px-4 py-2 text-xs font-bold uppercase text-[#2f3850]">Show on map</button>}
         </div>
       </>; })()}

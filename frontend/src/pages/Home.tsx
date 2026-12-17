@@ -19,10 +19,11 @@ import FriendView from "@/components/FriendView";
 import HideFromFriends from "@/components/HideFromFriends";
 import ShareComposer from "@/components/ShareComposer";
 import ShareReview from "@/components/ShareReview";
+import { SentReplies } from "@/components/PendingShares";
 import { PENDING_INVITE_KEY } from "@/pages/Invite";
 import StatsPanel, { useStatTimers } from "@/components/StatsPanel";
 import { CategoryGlyph, Glyph } from "@/components/categoryIcons";
-import type { Category, Friend, FriendLocation, IconName, IncomingShare, LocationStatus, Mission, Notification, Place, PosterExtraction, Priority, Profile, PushConfig, Stat } from "@/lib/types";
+import type { Category, Friend, FriendLocation, IconName, IncomingShare, SentShare, LocationStatus, Mission, Notification, Place, PosterExtraction, Priority, Profile, PushConfig, Stat } from "@/lib/types";
 
 type Panel = { kind: "closed" } | { kind: "list"; categoryId: string | null } | { kind: "upcoming" } | { kind: "stats" } | { kind: "mission"; missionId: string; back: "list" | "upcoming" } | { kind: "category-editor" } | { kind: "friends" };
 type TimeFilter = "all" | "30d" | "3d" | "today";
@@ -114,6 +115,9 @@ export default function Home() {
   const [placeHidden, setPlaceHidden] = useState<string[]>([]);
   const [reviewShareId, setReviewShareId] = useState<string | null>(null);
   const [sharingMissionId, setSharingMissionId] = useState<string | null>(null);
+  const [sharesView, setSharesView] = useState<"incoming" | "sent" | null>(null);
+  // Deep links from share alerts: /?share=<id> opens Accept/Deny, /?shares=sent opens my sent shares + replies.
+  const [linkTarget, setLinkTarget] = useState<string | null>(() => window.location.search);
   const [setupSeen, setSetupSeen] = useState<string[]>([]);
   const [lookEditing, setLookEditing] = useState<"upcoming" | "stats" | null>(null);
   const saveLook = (key: "upcoming" | "stats", patch: Partial<RailLook["upcoming"]>) => { const next = { ...look, [key]: { ...look[key], ...patch } }; setLook(next); localStorage.setItem("vq-rail-look", JSON.stringify(next)); };
@@ -131,6 +135,14 @@ export default function Home() {
   const incomingData = useQuery({ queryKey: ["shares"], queryFn: () => apiGet<IncomingShare[]>("/shares/incoming"), enabled: on && friends.length > 0, refetchInterval: 60000 }).data;
   const incomingShares = useMemo(() => incomingData ?? [], [incomingData]);
   const sharePins = useMemo(() => incomingShares.filter((s) => s.mission.latitude !== null && s.mission.longitude !== null).map((s) => ({ id: s.id, latitude: s.mission.latitude as number, longitude: s.mission.longitude as number, color: s.sender_color, icon: s.sender_icon, title: s.mission.title })), [incomingShares]);
+  const sentData = useQuery({ queryKey: ["shares-sent"], queryFn: () => apiGet<SentShare[]>("/shares/sent"), enabled: on && friends.length > 0, refetchInterval: 60000 }).data;
+  const sentShares = useMemo(() => sentData ?? [], [sentData]);
+  // "Going together": friends who accepted my invites, keyed by my mission, drawn as dots on its pin.
+  const going = useMemo(() => {
+    const byMission = new globalThis.Map<string, string[]>();
+    sentShares.filter((s) => s.kind === "invite" && s.status === "accepted" && s.source_mission_id).forEach((s) => byMission.set(s.source_mission_id as string, [...(byMission.get(s.source_mission_id as string) ?? []), s.recipient_color]));
+    return byMission;
+  }, [sentShares]);
   const notifications = useQuery({ queryKey: ["notifications"], queryFn: () => apiGet<Notification[]>("/notifications"), enabled: on, refetchInterval: 60000 }).data ?? [];
   const missions = useMemo(() => missionsData ?? [], [missionsData]);
   const stats = useMemo(() => statsData ?? [], [statsData]);
@@ -198,6 +210,26 @@ export default function Home() {
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
   }, [sharingLocation, userPosition]);
 
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const onMessage = (e: MessageEvent) => { if (e.data?.type === "vq-open" && typeof e.data.url === "string") setLinkTarget(new URL(e.data.url).search); };
+    navigator.serviceWorker.addEventListener("message", onMessage);
+    return () => navigator.serviceWorker.removeEventListener("message", onMessage);
+  }, []);
+  useEffect(() => {
+    if (!linkTarget || !isSignedIn) return;
+    const params = new URLSearchParams(linkTarget);
+    const shareId = params.get("share");
+    if (params.get("shares") === "sent") { setSharesView("sent"); setPanel({ kind: "friends" }); }
+    else if (shareId) {
+      if (!incomingData) return; // wait for shares to load
+      if (incomingShares.some((s) => s.id === shareId)) setReviewShareId(shareId);
+      else toast("That share was already answered");
+    }
+    setLinkTarget(null);
+    if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
+  }, [linkTarget, isSignedIn, incomingData, incomingShares]);
+
   const flyTo = useCallback((point: LatLng) => setFocus({ point, key: Date.now() }), []);
   const refresh = () => ["missions", "notifications", "categories", "places", "profiles", "calendar", "friends"].forEach((key) => void queryClient.invalidateQueries({ queryKey: [key] }));
   const saveMission = useMutation({
@@ -244,7 +276,7 @@ export default function Home() {
   const Row = ({ m, back, at }: { m: Mission; back: "list" | "upcoming"; at?: string }) => { const c = categoryById.get(m.category_id ?? ""); return <li><button data-testid={`mission-row-${m.id}`} onClick={() => openMission(m, back)} className="flex w-full items-center gap-3 border-b border-white/10 px-4 py-3 text-left active:bg-white/10"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-white" style={{ backgroundColor: c?.color ?? "#ff2a85" }}><CategoryGlyph category={c} size={15} /></span><span className="min-w-0 flex-1"><span data-testid={`mission-row-title-${m.id}`} className={`block truncate text-[15px] font-semibold ${m.status === "completed" ? "text-slate-500 line-through" : "text-white"}`}>{m.title}</span><span className="mt-0.5 flex flex-wrap gap-x-3 font-mono text-[10px] uppercase tracking-wide text-slate-300">{money(m.cost) && <span data-testid={`mission-row-cost-${m.id}`}>{money(m.cost)}</span>}{(at ?? when(m)) && <span data-testid={`mission-row-due-${m.id}`} className="text-white">{m.is_deadline ? "Due " : ""}{dateLabel(at ?? when(m), m.all_day)}</span>}{priorityColor[m.priority] && <span data-testid={`mission-row-priority-${m.id}`} style={{ color: priorityColor[m.priority] ?? undefined }}>{priorityLabels[m.priority]}</span>}</span><Appreciate profile={profileById.get(m.profile_id ?? "")} testId={`mission-row-profile-${m.id}`} /></span><ChevronRight size={16} className="shrink-0 text-slate-400" /></button></li>; };
 
   return <main data-testid="vicequest-app" className="fixed inset-0 overflow-hidden bg-[#c4c9c4] text-zinc-100">
-    <div className={`absolute inset-0 ${slim ? "left-10" : "left-16"}`}><MissionMap missions={mapMissions} places={places} placeRings={placeRings} categories={categories} selectedId={selectedId} userPosition={userPosition} focus={focus} onSelect={(id) => { setSelectedId(id); setSelectedPlaceId(null); setTapPoint(null); setPanel({ kind: "closed" }); }} onSelectPlace={(id) => { setSelectedPlaceId(id); setSelectedId(null); setTapPoint(null); setPanel({ kind: "closed" }); }} onMapClick={handleMapClick} friendLocations={friendLocations} onSelectFriend={(id) => { setSelectedId(null); setSelectedPlaceId(null); setTapPoint(null); setViewFriendId(id); }} sharePins={sharePins} onSelectShare={(id) => setReviewShareId(id)} /></div>
+    <div className={`absolute inset-0 ${slim ? "left-10" : "left-16"}`}><MissionMap missions={mapMissions} places={places} placeRings={placeRings} categories={categories} selectedId={selectedId} userPosition={userPosition} focus={focus} onSelect={(id) => { setSelectedId(id); setSelectedPlaceId(null); setTapPoint(null); setPanel({ kind: "closed" }); }} onSelectPlace={(id) => { setSelectedPlaceId(id); setSelectedId(null); setTapPoint(null); setPanel({ kind: "closed" }); }} onMapClick={handleMapClick} friendLocations={friendLocations} onSelectFriend={(id) => { setSelectedId(null); setSelectedPlaceId(null); setTapPoint(null); setViewFriendId(id); }} sharePins={sharePins} onSelectShare={(id) => setReviewShareId(id)} going={going} /></div>
 
     <nav data-testid="category-rail" className={`vq-safe-top vq-safe-bottom absolute inset-y-0 left-0 z-[1100] flex ${slim ? "w-10" : "w-16"} flex-col items-center gap-2 transition-[width] duration-200 overflow-y-auto border-r border-white/10 bg-[#3a4458] pb-3`}>
       <button data-testid="drawer-friends-tab" title="Friends" onClick={() => togglePanel({ kind: "friends" })}
@@ -293,6 +325,7 @@ export default function Home() {
             <div className="flex gap-6"><div><dt className={lbl}>Priority</dt><dd data-testid="mission-detail-priority" className="mt-0.5 font-semibold" style={{ color: priorityColor[m.priority] ?? "#ffffff" }}>{priorityLabels[m.priority]}</dd></div><div><dt className={lbl}>Type</dt><dd data-testid="mission-detail-type" className="mt-0.5 text-white">{m.is_event ? "Event" : m.is_deadline ? "Deadline" : "Mission"}</dd></div></div>
             {m.reminder_intervals.length > 0 && m.reminder_channels.length > 0 && <div data-testid="mission-detail-reminders"><dt className={lbl}>Reminders</dt><dd className="mt-0.5 text-white">{m.reminder_channels.map((ch) => (ch === "push" ? "Phone" : "Email")).join(" + ")} · {m.reminder_intervals.length} set</dd></div>}
           </dl>
+          {(() => { const mine = sentShares.filter((s) => s.source_mission_id === m.id); return mine.length > 0 && <div data-testid="mission-detail-invites" className="mt-5"><div className="mb-2 font-mono text-[10px] uppercase tracking-[.18em] text-[#9fb3e0]">Shared with · {mine.filter((s) => s.status === "accepted").length} of {mine.length} accepted</div><SentReplies shares={mine} testId="mission-detail-replies" /></div>; })()}
           {m.latitude === null && <div data-testid="mission-detail-unpinned" className="mt-4 rounded-xl bg-[#ffb35c]/15 p-3 text-sm text-[#ffe0b8]">{m.location ? "That address couldn't be found on the map." : "This mission isn't on the map yet."}<div className="mt-2 flex flex-wrap gap-2"><button data-testid="btn-place-on-map" onClick={() => { setPlacingId(m.id); setPanel({ kind: "closed" }); toast("Tap the map where this mission is"); }} className="rounded-lg bg-[#ffb35c] px-3 py-2 text-xs font-bold uppercase text-[#1b1020]">Place on map</button>{userPosition && <button data-testid="btn-place-at-my-location" onClick={() => patchMission.mutate({ id: m.id, changes: { latitude: userPosition[0], longitude: userPosition[1] } })} className="rounded-lg border border-[#ffb35c] px-3 py-2 text-xs font-bold uppercase text-[#ffb35c]">Use my location</button>}</div></div>}
         </div>
         <div className="grid grid-cols-5 gap-1 border-t border-white/10 p-3">
@@ -304,7 +337,7 @@ export default function Home() {
         </div>
       </>; })()}
 
-      {panel.kind === "friends" && <FriendsPanel friends={friends} myName={myName} onOpen={(id) => setViewFriendId(id)} onClose={() => setPanel({ kind: "closed" })} locations={friendLocations} shares={incomingShares} onReview={(id) => setReviewShareId(id)} />}
+      {panel.kind === "friends" && <FriendsPanel friends={friends} myName={myName} onOpen={(id) => setViewFriendId(id)} onClose={() => setPanel({ kind: "closed" })} locations={friendLocations} shares={incomingShares} onReview={(id) => setReviewShareId(id)} sent={sentShares} sharesView={sharesView} setSharesView={setSharesView} />}
       {panel.kind === "category-editor" && <CategoryEditor friends={friends} draft={categoryDraft} setDraft={setCategoryDraft} editing={Boolean(editingCategoryId)} pending={saveCategory.isPending} onSave={() => saveCategory.mutate()} onCancel={() => setPanel(editingCategoryId ? { kind: "list", categoryId: editingCategoryId } : { kind: "closed" })} onDelete={editingCategoryId ? () => { if (window.confirm("Delete this category? Its missions stay on your map.")) void apiDelete<void>(`/categories/${editingCategoryId}`).then(() => { refresh(); setPanel({ kind: "closed" }); }).catch(() => toast.error("Couldn't delete")); } : null} />}
     </aside>}
 
@@ -318,7 +351,7 @@ export default function Home() {
     {showNotifications && <div data-testid="notification-drawer" className="vq-pop absolute right-3 top-[4.5rem] z-[1200] max-h-[65dvh] w-[min(360px,calc(100vw-5.5rem))] overflow-y-auto rounded-2xl bg-[#46526e] p-3 shadow-2xl"><div className="mb-2 flex items-center justify-between"><h2 className="font-heading text-sm font-bold uppercase tracking-wider">Messages</h2><button data-testid="notification-drawer-close" onClick={() => setShowNotifications(false)} className="p-1 text-slate-300"><X size={16} /></button></div>
       {pushSupported() && (pushConfig?.subscribed ? <button data-testid="btn-test-push" onClick={() => void apiPost<{ sent: number }>("/push/test").then((r) => toast(r.sent ? "Test pop-up sent to your phone" : "No device reached — turn pop-ups on again"))} className="mb-2 w-full rounded-xl bg-white/10 py-2 text-xs font-bold uppercase text-slate-100">Send me a test pop-up</button> : <button data-testid="btn-enable-push" onClick={() => void turnOnPush()} className="mb-2 w-full rounded-xl bg-[#ff2a85] py-2.5 text-xs font-bold uppercase text-[#1b1020]">📱 Turn on phone pop-ups</button>)}
       {!pushSupported() && <p data-testid="push-unsupported" className="mb-2 rounded-xl bg-white/10 p-2 text-xs text-slate-200">For phone pop-ups on iPhone: Share → Add to Home Screen, then open ViceQuest from your home screen.</p>}
-      {notifications.length === 0 ? <p data-testid="notification-empty-state" className="py-4 text-sm text-slate-300">Nothing yet.</p> : notifications.map((n) => <div key={n.id} data-testid={`notification-item-${n.id}`} className="mb-2 rounded-xl border-l-2 border-[#ff2a85] bg-white/10 p-3"><div className="text-xs font-bold uppercase">{n.title}</div><p className="mt-1 text-sm text-slate-100">{n.message}</p><span className="mt-1 block font-mono text-[9px] uppercase text-slate-400">{n.delivery_channel === "email" ? "Emailed" : n.delivery_channel === "push" ? "Phone pop-up" : "In app"}</span></div>)}</div>}
+      {notifications.length === 0 ? <p data-testid="notification-empty-state" className="py-4 text-sm text-slate-300">Nothing yet.</p> : notifications.map((n) => <div key={n.id} data-testid={`notification-item-${n.id}`} className="mb-2 rounded-xl border-l-2 border-[#ff2a85] bg-white/10 p-3"><div className="text-xs font-bold uppercase">{n.title}</div><p className="mt-1 text-sm text-slate-100">{n.message}</p>{n.share_id && incomingShares.some((s) => s.id === n.share_id) && <button data-testid={`notification-review-${n.id}`} onClick={() => { setShowNotifications(false); setReviewShareId(n.share_id); }} className="mt-2 rounded-full bg-white px-3 py-1 text-[10px] font-bold uppercase text-[#2f3850]">Review</button>}<span className="mt-1 block font-mono text-[9px] uppercase text-slate-400">{n.delivery_channel === "email" ? "Emailed" : n.delivery_channel === "push" ? "Phone pop-up" : "In app"}</span></div>)}</div>}
 
     {placingId && <div data-testid="placing-banner" className="vq-safe-top absolute left-1/2 top-3 z-[1080] flex -translate-x-1/2 items-center gap-3 rounded-full bg-[#ffb35c] px-4 py-2 text-sm font-bold text-[#1b1020] shadow-lg">Tap the map to place it <button data-testid="placing-cancel" onClick={() => setPlacingId(null)}><X size={16} /></button></div>}
 
