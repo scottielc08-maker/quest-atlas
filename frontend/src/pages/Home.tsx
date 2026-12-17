@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { UserButton, useAuth, useUser } from "@clerk/react";
 import { Activity, ArrowLeft, Users, Bell, Bookmark, CalendarDays, Check, ChevronRight, Heart, ImagePlus, LocateFixed, MapPin, Pencil, Plus, Radar, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api";
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/lib/api";
 import { enablePush, pushSupported } from "@/lib/push";
 import MissionMap, { type LatLng } from "@/components/MissionMap";
 import MissionForm, { draftToPayload, emptyDraft, missionToDraft, type MissionDraft } from "@/components/MissionForm";
@@ -18,7 +18,7 @@ import FriendSettingsModal from "@/components/FriendSettingsModal";
 import { PENDING_INVITE_KEY } from "@/pages/Invite";
 import StatsPanel, { useStatTimers } from "@/components/StatsPanel";
 import { CategoryGlyph, Glyph } from "@/components/categoryIcons";
-import type { Category, Friend, IconName, Mission, Notification, Place, PosterExtraction, Priority, Profile, PushConfig, Stat } from "@/lib/types";
+import type { Category, Friend, FriendLocation, IconName, LocationStatus, Mission, Notification, Place, PosterExtraction, Priority, Profile, PushConfig, Stat } from "@/lib/types";
 
 type Panel = { kind: "closed" } | { kind: "list"; categoryId: string | null } | { kind: "upcoming" } | { kind: "stats" } | { kind: "mission"; missionId: string; back: "list" | "upcoming" } | { kind: "category-editor" } | { kind: "friends"; friendId: string | null };
 type TimeFilter = "all" | "30d" | "3d" | "today";
@@ -118,6 +118,8 @@ export default function Home() {
   const statsData = useQuery({ queryKey: ["stats"], queryFn: () => apiGet<Stat[]>("/stats"), enabled: on }).data;
   const pushConfig = useQuery({ queryKey: ["push"], queryFn: () => apiGet<PushConfig>("/push/config"), enabled: on }).data;
   const friends = useQuery({ queryKey: ["friends"], queryFn: () => apiGet<Friend[]>("/friends"), enabled: on }).data ?? [];
+  const friendLocationsData = useQuery({ queryKey: ["friend-locations"], queryFn: () => apiGet<FriendLocation[]>("/friends/locations"), enabled: on && friends.length > 0, refetchInterval: 30000 }).data;
+  const friendLocations = useMemo(() => friendLocationsData ?? [], [friendLocationsData]);
   const notifications = useQuery({ queryKey: ["notifications"], queryFn: () => apiGet<Notification[]>("/notifications"), enabled: on, refetchInterval: 60000 }).data ?? [];
   const missions = useMemo(() => missionsData ?? [], [missionsData]);
   const stats = useMemo(() => statsData ?? [], [statsData]);
@@ -161,6 +163,29 @@ export default function Home() {
     const pending = friends.find((f) => !f.setup_done && !setupSeen.includes(f.id));
     if (pending) setFriendSetup(pending);
   }, [friends, friendSetup, setupSeen]);
+
+  // Live location: while at least one friend may see it, send my position (on move, and every minute while open).
+  const sharingLocation = friends.some((f) => f.allow_location);
+  const latestPosition = useRef<LatLng | null>(null);
+  const lastSent = useRef<{ at: number; pos: LatLng } | null>(null);
+  latestPosition.current = userPosition;
+  useEffect(() => {
+    if (!sharingLocation) { lastSent.current = null; return; }
+    const send = (force: boolean) => {
+      const pos = latestPosition.current;
+      if (!pos || (document.visibilityState === "hidden" && !force)) return;
+      const prev = lastSent.current;
+      const moved = prev ? Math.hypot((pos[0] - prev.pos[0]) * 111000, (pos[1] - prev.pos[1]) * 70000) : Infinity;
+      if (!force && prev && moved < 40 && Date.now() - prev.at < 60000) return;
+      lastSent.current = { at: Date.now(), pos };
+      void apiPut<LocationStatus>("/location", { latitude: pos[0], longitude: pos[1] }).catch(() => { lastSent.current = null; });
+    };
+    send(false);
+    const timer = window.setInterval(() => send(true), 60000);
+    const onVisible = () => { if (document.visibilityState === "visible") send(true); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
+  }, [sharingLocation, userPosition]);
 
   const flyTo = useCallback((point: LatLng) => setFocus({ point, key: Date.now() }), []);
   const refresh = () => ["missions", "notifications", "categories", "places", "profiles", "calendar", "friends"].forEach((key) => void queryClient.invalidateQueries({ queryKey: [key] }));
@@ -208,7 +233,7 @@ export default function Home() {
   const Row = ({ m, back, at }: { m: Mission; back: "list" | "upcoming"; at?: string }) => { const c = categoryById.get(m.category_id ?? ""); return <li><button data-testid={`mission-row-${m.id}`} onClick={() => openMission(m, back)} className="flex w-full items-center gap-3 border-b border-white/10 px-4 py-3 text-left active:bg-white/10"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-white" style={{ backgroundColor: c?.color ?? "#ff2a85" }}><CategoryGlyph category={c} size={15} /></span><span className="min-w-0 flex-1"><span data-testid={`mission-row-title-${m.id}`} className={`block truncate text-[15px] font-semibold ${m.status === "completed" ? "text-slate-500 line-through" : "text-white"}`}>{m.title}</span><span className="mt-0.5 flex flex-wrap gap-x-3 font-mono text-[10px] uppercase tracking-wide text-slate-300">{money(m.cost) && <span data-testid={`mission-row-cost-${m.id}`}>{money(m.cost)}</span>}{(at ?? when(m)) && <span data-testid={`mission-row-due-${m.id}`} className="text-white">{m.is_deadline ? "Due " : ""}{dateLabel(at ?? when(m), m.all_day)}</span>}{priorityColor[m.priority] && <span data-testid={`mission-row-priority-${m.id}`} style={{ color: priorityColor[m.priority] ?? undefined }}>{priorityLabels[m.priority]}</span>}</span><Appreciate profile={profileById.get(m.profile_id ?? "")} testId={`mission-row-profile-${m.id}`} /></span><ChevronRight size={16} className="shrink-0 text-slate-400" /></button></li>; };
 
   return <main data-testid="vicequest-app" className="fixed inset-0 overflow-hidden bg-[#c4c9c4] text-zinc-100">
-    <div className={`absolute inset-0 ${slim ? "left-10" : "left-16"}`}><MissionMap missions={mapMissions} places={places} placeRings={placeRings} categories={categories} selectedId={selectedId} userPosition={userPosition} focus={focus} onSelect={(id) => { setSelectedId(id); setSelectedPlaceId(null); setTapPoint(null); setPanel({ kind: "closed" }); }} onSelectPlace={(id) => { setSelectedPlaceId(id); setSelectedId(null); setTapPoint(null); setPanel({ kind: "closed" }); }} onMapClick={handleMapClick} /></div>
+    <div className={`absolute inset-0 ${slim ? "left-10" : "left-16"}`}><MissionMap missions={mapMissions} places={places} placeRings={placeRings} categories={categories} selectedId={selectedId} userPosition={userPosition} focus={focus} onSelect={(id) => { setSelectedId(id); setSelectedPlaceId(null); setTapPoint(null); setPanel({ kind: "closed" }); }} onSelectPlace={(id) => { setSelectedPlaceId(id); setSelectedId(null); setTapPoint(null); setPanel({ kind: "closed" }); }} onMapClick={handleMapClick} friendLocations={friendLocations} onSelectFriend={(id) => { setSelectedId(null); setSelectedPlaceId(null); setTapPoint(null); setPanel({ kind: "friends", friendId: id }); }} /></div>
 
     <nav data-testid="category-rail" className={`vq-safe-top vq-safe-bottom absolute inset-y-0 left-0 z-[1100] flex ${slim ? "w-10" : "w-16"} flex-col items-center gap-2 transition-[width] duration-200 overflow-y-auto border-r border-white/10 bg-[#3a4458] pb-3`}>
       <button data-testid="drawer-friends-tab" title="Friends" onClick={() => togglePanel({ kind: "friends", friendId: null })}
@@ -267,7 +292,7 @@ export default function Home() {
         </div>
       </>; })()}
 
-      {panel.kind === "friends" && <FriendsPanel friends={friends} friendId={panel.friendId} myName={myName} onOpen={(id) => setPanel({ kind: "friends", friendId: id })} onEdit={(f) => setFriendSetup(f)} onClose={() => setPanel({ kind: "closed" })} />}
+      {panel.kind === "friends" && <FriendsPanel friends={friends} friendId={panel.friendId} myName={myName} onOpen={(id) => setPanel({ kind: "friends", friendId: id })} onEdit={(f) => setFriendSetup(f)} onClose={() => setPanel({ kind: "closed" })} locations={friendLocations} onLocate={(l) => { flyTo([l.latitude, l.longitude]); setPanel({ kind: "closed" }); }} />}
       {panel.kind === "category-editor" && <CategoryEditor draft={categoryDraft} setDraft={setCategoryDraft} editing={Boolean(editingCategoryId)} pending={saveCategory.isPending} onSave={() => saveCategory.mutate()} onCancel={() => setPanel(editingCategoryId ? { kind: "list", categoryId: editingCategoryId } : { kind: "closed" })} onDelete={editingCategoryId ? () => { if (window.confirm("Delete this category? Its missions stay on your map.")) void apiDelete<void>(`/categories/${editingCategoryId}`).then(() => { refresh(); setPanel({ kind: "closed" }); }).catch(() => toast.error("Couldn't delete")); } : null} />}
     </aside>}
 

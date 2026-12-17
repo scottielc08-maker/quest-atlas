@@ -60,3 +60,29 @@ class InviteAccept(BaseModel):
 
 
 INVITE_LIFETIME = timedelta(days=7)
+
+
+class LocationIn(BaseModel):
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    accuracy: float | None = Field(default=None, ge=0, le=100_000)
+
+
+class LocationStatus(BaseModel):
+    """Whether my position is being shared with at least one friend."""
+    sharing: bool
+    updated_at: UtcDatetime | None = None
+
+
+class FriendLocation(BaseModel):
+    friend_id: str  # my friend-link id, so the UI can open their profile
+    name: str
+    color: str
+    icon: IconName
+    latitude: float
+    longitude: float
+    accuracy: float | None = None
+    updated_at: UtcDatetime
+
+
+LOCATION_MAX_AGE = timedelta(hours=12)

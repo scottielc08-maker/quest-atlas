@@ -3,7 +3,7 @@ import { ArrowLeft, Bell, CalendarDays, Check, ChevronRight, Copy, Mail, MapPinn
 import { useState } from "react";
 import { toast } from "sonner";
 import { apiDelete, apiPost } from "@/lib/api";
-import type { Friend, FriendInvite } from "@/lib/types";
+import type { Friend, FriendInvite, FriendLocation } from "@/lib/types";
 import { Glyph } from "@/components/categoryIcons";
 
 const shares = [
@@ -21,10 +21,13 @@ interface Props {
   onOpen: (friendId: string | null) => void;
   onEdit: (friend: Friend) => void;
   onClose: () => void;
+  /** Friends currently sharing their live location with me. */
+  locations: FriendLocation[];
+  onLocate: (location: FriendLocation) => void;
 }
 
 /** Drawer content: the friends list with an invite link, or one friend's profile. */
-export default function FriendsPanel({ friends, friendId, myName, onOpen, onEdit, onClose }: Props) {
+export default function FriendsPanel({ friends, friendId, myName, onOpen, onEdit, onClose, locations, onLocate }: Props) {
   const queryClient = useQueryClient();
   const [link, setLink] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -44,6 +47,8 @@ export default function FriendsPanel({ friends, friendId, myName, onOpen, onEdit
   };
   const copy = async () => { if (!link) return; await navigator.clipboard.writeText(link); setCopied(true); window.setTimeout(() => setCopied(false), 1800); };
   const friend = friendId ? friends.find((f) => f.id === friendId) : undefined;
+  const liveOf = (id: string) => locations.find((l) => l.friend_id === id);
+  const ago = (iso: string) => { const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
 
   if (friend) return <>
     <div className="flex items-center justify-between px-2 pt-3"><button data-testid="friend-profile-back" onClick={() => onOpen(null)} className="flex items-center gap-1 p-2 text-sm font-semibold text-slate-200"><ArrowLeft size={16} /> Friends</button><button data-testid="friend-profile-close" onClick={onClose} className="p-2 text-slate-300"><X size={20} /></button></div>
@@ -53,6 +58,11 @@ export default function FriendsPanel({ friends, friendId, myName, onOpen, onEdit
         <div><div className="font-mono text-[10px] uppercase tracking-[.18em] text-[#9fb3e0]">Friend since {new Date(friend.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</div>
           <h2 data-testid="friend-profile-name" className="font-heading text-3xl font-black uppercase leading-tight">{friend.name}</h2></div>
       </div>
+      {(() => { const live = liveOf(friend.id); return live ? <button data-testid="friend-live-location" onClick={() => onLocate(live)} className="flex w-full items-center gap-3 border-t border-white/10 px-4 py-3 text-left active:bg-white/10">
+        <span className="relative grid h-8 w-8 place-items-center"><span className="absolute inset-0 animate-ping rounded-full opacity-40" style={{ backgroundColor: friend.color }} /><Navigation size={16} className="relative text-white" /></span>
+        <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">Sharing live location</span><span className="font-mono text-[10px] uppercase text-slate-300">Updated {ago(live.updated_at)}</span></span>
+        <span className="rounded-full bg-white px-3 py-1 text-[11px] font-bold uppercase text-[#2f3850]">Show on map</span></button>
+        : <div data-testid="friend-live-location-off" className="flex items-center gap-3 border-t border-white/10 px-4 py-3 text-sm text-slate-400"><Navigation size={16} /> Not sharing their location with you</div>; })()}
       <div className="border-t border-white/10 px-4 py-3 font-mono text-[10px] uppercase tracking-[.18em] text-slate-300">What {friend.name} can see & do</div>
       <ul data-testid="friend-profile-shares" className="border-t border-white/10">{shares.map(({ key, label, Icon }) => <li key={key} data-testid={`friend-share-${key}`} className="flex items-center gap-3 border-b border-white/10 px-4 py-3">
         <Icon size={16} className="text-slate-300" /><span className="flex-1 text-sm font-semibold">{label}</span>
@@ -79,7 +89,7 @@ export default function FriendsPanel({ friends, friendId, myName, onOpen, onEdit
     <ul data-testid="friends-list" className="flex-1 overflow-y-auto border-t border-white/10">
       {friends.map((f) => <li key={f.id}><button data-testid={`friend-row-${f.id}`} onClick={() => onOpen(f.id)} className="flex w-full items-center gap-3 border-b border-white/10 px-4 py-3 text-left transition-colors active:bg-white/10">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white" style={{ backgroundColor: f.color }}><Glyph name={f.icon} size={19} /></span>
-        <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold">{f.name}</span><span className="font-mono text-[10px] uppercase text-slate-300">{f.setup_done ? `${shares.filter((s) => f[s.key]).length} of 4 shared` : "Needs setup"}</span></span>
+        <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold">{f.name}</span><span className="flex items-center gap-1.5 font-mono text-[10px] uppercase text-slate-300">{liveOf(f.id) && <span data-testid={`friend-row-live-${f.id}`} className="flex items-center gap-1 text-[#7fe0bd]"><span className="h-1.5 w-1.5 rounded-full bg-[#7fe0bd]" />Live ·</span>}{f.setup_done ? `${shares.filter((s) => f[s.key]).length} of 4 shared` : "Needs setup"}</span></span>
         <ChevronRight size={16} className="text-slate-400" /></button></li>)}
       {friends.length === 0 && <li data-testid="friends-empty" className="flex flex-col items-center gap-2 px-6 py-10 text-center text-sm text-slate-300"><Users size={28} className="text-[#9fb3e0]" />No friends yet. Make an invite link and send it to someone.</li>}
     </ul>

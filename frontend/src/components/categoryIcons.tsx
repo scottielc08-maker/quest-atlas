@@ -56,6 +56,11 @@ export function CategoryGlyph({ category, size = 18 }: { category: Category | un
   return <Glyph name={category?.icon} size={size} />;
 }
 
+/** Inner HTML for a friend's live-location dot (glyph only; the name is added as text by the map). */
+export function friendDotHtml(icon: IconName) {
+  return renderToStaticMarkup(<Glyph name={icon} size={13} />);
+}
+
 const SAFE_DATA_URL = /^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/=]+$/i;
 
 /** HTML for a GTA-style map blip: white filled glyph on the category colour. */

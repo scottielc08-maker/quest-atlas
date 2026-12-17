@@ -1,8 +1,8 @@
 import maplibregl, { type StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useMemo, useRef } from "react";
-import { markerHtml, placeMarkerHtml } from "@/components/categoryIcons";
-import type { Category, Mission, Place } from "@/lib/types";
+import { friendDotHtml, markerHtml, placeMarkerHtml } from "@/components/categoryIcons";
+import type { Category, Mission, Place, FriendLocation } from "@/lib/types";
 
 export type LatLng = [number, number];
 
@@ -18,6 +18,9 @@ interface MissionMapProps {
   onSelect: (id: string) => void;
   onSelectPlace: (id: string) => void;
   onMapClick: (latitude: number, longitude: number) => void;
+  /** Friends who let me see their live location. */
+  friendLocations?: FriendLocation[];
+  onSelectFriend?: (friendId: string) => void;
 }
 
 const FALLBACK: LatLng = [51.0447, -114.0719];
@@ -46,14 +49,15 @@ const STYLE: StyleSpecification = {
   ],
 };
 
-export default function MissionMap({ missions, places, placeRings, categories, selectedId, userPosition, focus, onSelect, onSelectPlace, onMapClick }: MissionMapProps) {
+export default function MissionMap({ missions, places, placeRings, categories, selectedId, userPosition, focus, onSelect, onSelectPlace, onMapClick, friendLocations = [], onSelectFriend }: MissionMapProps) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const markers = useRef<maplibregl.Marker[]>([]);
   const userMarker = useRef<maplibregl.Marker | null>(null);
+  const friendMarkers = useRef<maplibregl.Marker[]>([]);
   const framed = useRef(false);
-  const handlers = useRef({ onSelect, onSelectPlace, onMapClick });
-  handlers.current = { onSelect, onSelectPlace, onMapClick };
+  const handlers = useRef({ onSelect, onSelectPlace, onMapClick, onSelectFriend });
+  handlers.current = { onSelect, onSelectPlace, onMapClick, onSelectFriend };
   const categoryById = useMemo(() => new globalThis.Map(categories.map((c) => [c.id, c])), [categories]);
 
   useEffect(() => {
@@ -88,6 +92,29 @@ export default function MissionMap({ missions, places, placeRings, categories, s
       ...missions.filter((m) => m.latitude !== null && m.longitude !== null && !(m.place_id && places.some((p) => p.id === m.place_id))).map((m) => add(markerHtml(categoryById.get(m.category_id ?? ""), m.id === selectedId), m.longitude as number, m.latitude as number, m.title, () => handlers.current.onSelect(m.id), `map-marker-blip-${m.id}`)),
     ];
   }, [missions, places, placeRings, categoryById, selectedId]);
+
+  // Friends' live dots, coloured with their friend colour; faded once the position is over 15 minutes old.
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance) return;
+    friendMarkers.current.forEach((m) => m.remove());
+    friendMarkers.current = friendLocations.map((f) => {
+      const el = document.createElement("button");
+      el.className = `vq-friend${Date.now() - new Date(f.updated_at).getTime() > 15 * 60000 ? " vq-friend--stale" : ""}`;
+      el.style.setProperty("--friend-color", f.color);
+      el.dataset.testid = `map-friend-${f.friend_id}`;
+      el.title = `${f.name} · live`;
+      const dot = document.createElement("span");
+      dot.className = "vq-friend__dot";
+      dot.innerHTML = friendDotHtml(f.icon);
+      const name = document.createElement("span");
+      name.className = "vq-friend__name";
+      name.textContent = f.name;
+      el.append(dot, name);
+      el.addEventListener("click", (event) => { event.stopPropagation(); handlers.current.onSelectFriend?.(f.friend_id); });
+      return new maplibregl.Marker({ element: el, anchor: "top" }).setLngLat([f.longitude, f.latitude]).addTo(instance);
+    });
+  }, [friendLocations]);
 
   useEffect(() => {
     const instance = map.current;

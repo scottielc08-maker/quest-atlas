@@ -142,6 +142,13 @@
 .vq-place { display: grid; place-items: center; width: calc(var(--blip) * .97); height: calc(var(--blip) * .97); border-radius: 5px; background: #fff; color: #2f3850; border: 2px solid #2f3850; box-shadow: 0 2px 5px rgba(20, 40, 60, .3); }
 .vq-place svg { width: 60%; height: 60%; }
 .vq-place--ring { box-shadow: 0 0 0 3px #fff, 0 0 0 7px var(--ring), 0 2px 8px rgba(20, 40, 60, .35); }
+.vq-friend { display: flex; flex-direction: column; align-items: center; gap: 2px; transform: translateY(-14px); cursor: pointer; }
+.vq-friend__dot { position: relative; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9999px; background: var(--friend-color); color: #fff; border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+.vq-friend__dot::after { content: ""; position: absolute; inset: -7px; border-radius: 9999px; border: 2px solid var(--friend-color); opacity: .7; animation: vq-friend-pulse 2.2s ease-out infinite; }
+.vq-friend__name { max-width: 88px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 6px; background: rgba(42,49,66,.88); padding: 1px 6px; font: 700 10px/14px "DM Sans Variable", sans-serif; color: #fff; }
+.vq-friend--stale .vq-friend__dot { filter: grayscale(.6); opacity: .65; }
+.vq-friend--stale .vq-friend__dot::after { animation: none; opacity: 0; }
+@keyframes vq-friend-pulse { from { transform: scale(.75); opacity: .8; } to { transform: scale(1.35); opacity: 0; } }
 .vq-me { width: 16px; height: 16px; border-radius: 9999px; background: #1d9bf0; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(29, 155, 240, .25); }
 .vq-map .maplibregl-ctrl-attrib { font-size: 9px; }
 @keyframes vq-pop-in { from { transform: translateY(12px) scale(.98); opacity: 0; } to { transform: none; opacity: 1; } }

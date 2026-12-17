@@ -27,7 +27,7 @@ export default function FriendSettingsModal({ friend, onClose }: { friend: Frien
   const set = (patch: Partial<FriendSettings>) => setD((v) => ({ ...v, ...patch }));
   const save = useMutation({
     mutationFn: (body: FriendPatch) => apiPatch<Friend>(`/friends/${friend.id}`, body),
-    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ["friends"] }); toast.success(firstTime ? `${d.name} is all set` : "Friend settings saved"); onClose(); },
+    onSuccess: (_f, body) => { void queryClient.invalidateQueries({ queryKey: ["friends"] }); void queryClient.invalidateQueries({ queryKey: ["friend-locations"] }); if (body.name !== undefined) toast.success(firstTime ? `${d.name} is all set` : "Friend settings saved"); onClose(); },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't save"),
   });
   // Closing the first-time setup still marks it done so it doesn't keep reopening.
@@ -59,7 +59,7 @@ export default function FriendSettingsModal({ friend, onClose }: { friend: Frien
               <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-white">{label}</span><span className="block text-xs text-slate-400">{hint}</span></span>
               <span className={`relative h-6 w-11 shrink-0 rounded-full transition-colors duration-150 ${d[key] ? "bg-[#ff2a85]" : "bg-white/20"}`}><span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform duration-150 ${d[key] ? "translate-x-[22px]" : "translate-x-0.5"}`} /></span>
             </button></li>)}</ul>
-          <p className="mt-2 text-xs text-slate-400">Live location and sending are saved now and switch on in a later update.</p>
+          <p className="mt-2 text-xs text-slate-400">Live location shares while ViceQuest is open on your phone. Sending missions switches on in a later update.</p>
         </div>
 
         <div><div className={lbl}>When {d.name || "they"} share something with me</div>

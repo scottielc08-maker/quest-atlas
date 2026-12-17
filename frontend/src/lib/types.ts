@@ -147,3 +147,19 @@ export interface FriendInvite {
   token: string;
   expires_at: string;
 }
+
+export interface LocationStatus {
+  sharing: boolean;
+  updated_at: string | null;
+}
+
+export interface FriendLocation {
+  friend_id: string;
+  name: string;
+  color: string;
+  icon: IconName;
+  latitude: number;
+  longitude: number;
+  accuracy: number | null;
+  updated_at: string;
+}

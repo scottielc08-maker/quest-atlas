@@ -70,3 +70,9 @@ Typed locations are geocoded server-side via Nominatim, biased to a ±0.6° box 
 - lib/friends.alert_from_friend(recipient, sender, title, body, tag) honours the recipient's per-friend alert pref (push/email via lib/push + lib/email.send_simple_email). Not yet called — sharing/live location are toggle-only for now.
 - Drawer: full-width Friends tab at the very top of the rail (above the radar mark); friends panel = invite link (share/copy) + list; friend profile shows what they're allowed + alert pref, Edit settings, Remove.
 - Icons: IconName also accepts "txt:XY" (1–3 chars). Shared IconPicker (glyph grid + letters field) is used for categories, stats, Upcoming/Stats rail look and friends; Glyph renders letters everywhere incl. map blips.
+
+## v9 Live location (Dec 2026)
+- Collection `locations` (one per user: latitude, longitude, accuracy, updated_at). Visibility rule (ReBAC): viewer V sees owner O's position only if O's friend link to V has allow_location=true; positions older than 12h are hidden.
+- API: GET /api/location (my sharing status), PUT /api/location (stores only while I share with ≥1 friend, else deletes and returns sharing:false), DELETE /api/location, GET /api/friends/locations (friends allowing me; returns my friend_id, name/color/icon from MY link). Turning allow_location off for my last friend or unfriending deletes my stored position.
+- Frontend: while any of my friend links has allow_location, Home sends my watched position on move (>40m / 60s) and every minute while the app is visible. Friends' positions polled every 30s and drawn as pulsing coloured dots with name labels (faded when >15 min old); tapping opens their profile, which has "Sharing live location · Show on map".
+- Limitation: web/PWA can only share while ViceQuest is open (browsers block background geolocation). True background tracking needs a native app.

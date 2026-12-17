@@ -9,7 +9,7 @@ from pymongo import ReturnDocument
 from clerk_auth import require_user
 from lib.db import db
 from lib.push import send_push
-from models.friends import INVITE_LIFETIME, Friend, FriendInvite, FriendPatch, InviteAccept, InviteCreate
+from models.friends import INVITE_LIFETIME, LOCATION_MAX_AGE, Friend, FriendInvite, FriendLocation, FriendPatch, InviteAccept, InviteCreate, LocationIn, LocationStatus
 from models.missions import Notification
 
 router = APIRouter()
@@ -19,6 +19,52 @@ FRIEND_COLORS = ["#7cc4ff", "#ff7ab0", "#7fd6c2", "#b79cff", "#ffb35c", "#facc15
 
 def _as_utc(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+async def _sharing_with_anyone(user_id: str) -> bool:
+    return await db.friends.count_documents({"user_id": user_id, "allow_location": True}, limit=1) > 0
+
+
+async def _forget_location_if_unshared(user_id: str) -> None:
+    """Privacy: once I share with nobody, my last position is deleted rather than kept around."""
+    if not await _sharing_with_anyone(user_id):
+        await db.locations.delete_one({"user_id": user_id})
+
+
+@router.get("/location", response_model=LocationStatus)
+async def my_location_status(user: CurrentUser):
+    doc = await db.locations.find_one({"user_id": user["user_id"]}, {"_id": 0, "updated_at": 1})
+    return LocationStatus(sharing=await _sharing_with_anyone(user["user_id"]), updated_at=(doc or {}).get("updated_at"))
+
+
+@router.put("/location", response_model=LocationStatus)
+async def update_my_location(body: LocationIn, user: CurrentUser):
+    """Store my latest position — only while at least one friend is allowed to see it."""
+    if not await _sharing_with_anyone(user["user_id"]):
+        await db.locations.delete_one({"user_id": user["user_id"]})
+        return LocationStatus(sharing=False)
+    now = datetime.now(timezone.utc)
+    await db.locations.update_one({"user_id": user["user_id"]}, {"$set": {**body.model_dump(), "user_id": user["user_id"], "updated_at": now}}, upsert=True)
+    return LocationStatus(sharing=True, updated_at=now)
+
+
+@router.delete("/location", status_code=204)
+async def clear_my_location(user: CurrentUser):
+    await db.locations.delete_one({"user_id": user["user_id"]})
+
+
+@router.get("/friends/locations", response_model=list[FriendLocation])
+async def friend_locations(user: CurrentUser):
+    """Positions of friends who have allowed ME to see their live location (their link to me has allow_location)."""
+    me = user["user_id"]
+    allowing = await db.friends.find({"friend_user_id": me, "allow_location": True}, {"_id": 0, "user_id": 1}).to_list(500)
+    owner_ids = [d["user_id"] for d in allowing]
+    if not owner_ids:
+        return []
+    since = datetime.now(timezone.utc) - LOCATION_MAX_AGE
+    positions = {d["user_id"]: d for d in await db.locations.find({"user_id": {"$in": owner_ids}, "updated_at": {"$gte": since}}, {"_id": 0}).to_list(500)}
+    links = await db.friends.find({"user_id": me, "friend_user_id": {"$in": list(positions)}}, {"_id": 0}).to_list(500)
+    return [FriendLocation(friend_id=link["id"], name=link["name"], color=link["color"], icon=link["icon"], **{k: positions[link["friend_user_id"]][k] for k in ("latitude", "longitude", "accuracy", "updated_at")}) for link in links]
 
 
 @router.get("/friends", response_model=list[Friend])
@@ -62,6 +108,8 @@ async def update_friend(friend_id: str, body: FriendPatch, user: CurrentUser):
     updated = await db.friends.find_one_and_update({"id": friend_id, "user_id": user["user_id"]}, {"$set": changes}, projection={"_id": 0}, return_document=ReturnDocument.AFTER)
     if updated is None:
         raise HTTPException(status_code=404, detail="Friend not found")
+    if changes.get("allow_location") is False:
+        await _forget_location_if_unshared(user["user_id"])
     return Friend(**updated)
 
 
@@ -72,3 +120,5 @@ async def remove_friend(friend_id: str, user: CurrentUser):
         raise HTTPException(status_code=404, detail="Friend not found")
     # Unfriending is mutual: remove both directions of the link.
     await db.friends.delete_many({"$or": [{"user_id": user["user_id"], "friend_user_id": link["friend_user_id"]}, {"user_id": link["friend_user_id"], "friend_user_id": user["user_id"]}]})
+    await _forget_location_if_unshared(user["user_id"])
+    await _forget_location_if_unshared(link["friend_user_id"])
