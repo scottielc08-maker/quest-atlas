@@ -2,7 +2,7 @@ import base64
 import json
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 import httpx
@@ -12,8 +12,9 @@ from pymongo import ReturnDocument
 
 from clerk_auth import require_user
 from lib.db import db
-from lib.schedule import is_event, next_occurrence
+from lib.schedule import is_event, next_occurrence, occurrences
 from models.missions import (
+    CalendarEntry,
     Category,
     CategoryCreate,
     CategoryPatch,
@@ -229,6 +230,22 @@ async def update_mission(mission_id: str, body: MissionPatch, user: CurrentUser)
         # Rescheduled: let every reminder fire again for the new dates.
         await db.notifications.delete_many({"user_id": user["user_id"], "mission_id": mission_id, "occurrence": {"$ne": None}})
     return _mission_out(updated)
+
+
+@router.get("/calendar", response_model=list[CalendarEntry])
+async def calendar(user: CurrentUser, start: datetime = Query(...), end: datetime = Query(...)):
+    """Every event and deadline occurrence between start and end (at most ~13 months per request)."""
+    start, end = (d if d.tzinfo else d.replace(tzinfo=timezone.utc) for d in (start, end))
+    if end <= start or end - start > timedelta(days=400):
+        raise HTTPException(status_code=400, detail="Pick a range of up to 13 months")
+    docs = await db.missions.find({"user_id": user["user_id"], "status": {"$ne": "completed"}, "due_date": {"$ne": None}}, NO_PHOTO).to_list(2000)
+    entries: list[CalendarEntry] = []
+    for doc in docs:
+        due, finish = doc.get("due_date"), doc.get("end_date")
+        length = (finish - due) if finish and due and finish > due else None
+        for at in occurrences(doc, start, end):
+            entries.append(CalendarEntry(mission_id=doc["id"], title=doc["title"], at=at, end=at + length if length else None, all_day=bool(doc.get("all_day")), is_deadline=bool(doc.get("is_deadline")), category_id=doc.get("category_id"), priority=doc.get("priority", "medium")))
+    return sorted(entries, key=lambda e: e.at)
 
 
 @router.get("/missions/{mission_id}/photo", response_model=MissionPhoto)

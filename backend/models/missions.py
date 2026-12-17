@@ -155,3 +155,13 @@ class PosterExtraction(BaseModel):
     end_time: str = ""
     due_date: UtcDatetime | None = None
     confidence: float = Field(default=0, ge=0, le=1)
+
+class CalendarEntry(BaseModel):
+    mission_id: str
+    title: str
+    at: UtcDatetime
+    end: UtcDatetime | None = None
+    all_day: bool = False
+    is_deadline: bool = False
+    category_id: str | None = None
+    priority: str = "medium"

@@ -56,3 +56,7 @@ Typed locations are geocoded server-side via Nominatim, biased to a ±0.6° box 
 ## v6 changes (Dec 2026)
 - Mission photo: optional, picked in the mission form, compressed client-side to ≤1400px JPEG data URL. Stored as `photo` on the mission doc but excluded from every mission list/patch response; missions expose `has_photo`. Full image fetched only on the detail page via `GET /api/missions/{id}/photo` (404 if none). PATCH `photo: ""` removes it; only jpeg/png/webp data URLs accepted (400 otherwise).
 - Saved-place markers sized at 0.97× blip (between the original 0.85× and the 1.1× of v5).
+
+## v7 changes (Dec 2026)
+- Calendar: top-right calendar button (with filters, notifications, profile — all 40px now) opens a full-screen month view. `GET /api/calendar?start=&end=` (≤400 days, auth) returns `CalendarEntry[]` — every non-completed event/deadline occurrence (recurring + multi-date expanded via lib/schedule.occurrences). Frontend fetches one 6-week grid per month (query key ["calendar", month]), month strip jumps up to 24 months ahead, tapping a day lists entries; tapping an entry opens the mission detail. Deadlines render dashed with a "Due" flag.
+- ColorPicker component (24-swatch palette + HSV colour wheel, brightness slider, hex entry) used for categories, Upcoming/Stats rail look, stats, saved places and profile hearts.

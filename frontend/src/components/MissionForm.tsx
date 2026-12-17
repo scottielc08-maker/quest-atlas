@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { apiPatch, apiPost } from "@/lib/api";
 import { enablePush } from "@/lib/push";
+import ColorPicker from "@/components/ColorPicker";
 import { compressPhoto } from "@/components/MissionPhoto";
 import type { Category, Channel, Mission, Place, Priority, Profile, ReminderInterval, ScheduleType } from "@/lib/types";
 
@@ -117,8 +118,9 @@ export default function MissionForm({ draft: d, setDraft, categories, profiles, 
         {profiles.map((p) => <button key={p.id} data-testid={`profile-chip-${p.id}`} onClick={() => set({ profile_id: p.id })} className={`${chip(d.profile_id === p.id)} flex items-center gap-1.5`}><Heart size={14} fill={p.heart_color} stroke={p.heart_color} />{p.name}</button>)}
         <button data-testid="btn-new-profile" onClick={() => setNewPerson({ name: "", heart_color: "#ff4d8d" })} className="flex items-center gap-1 rounded-full border border-dashed border-white/30 px-3 py-2 text-sm text-slate-200"><Plus size={14} /> Person</button>
       </div>
-        {profile && <label className="mt-2 flex items-center gap-2 text-xs text-slate-300">Heart color for {profile.name}<input data-testid="input-profile-color" type="color" value={profile.heart_color} onChange={(e) => recolor(profile, e.target.value)} className="h-7 w-9 cursor-pointer rounded border-0 bg-transparent" /></label>}
-        {newPerson && <div data-testid="new-profile-form" className="mt-2 flex items-center gap-2"><input data-testid="input-profile-name" autoFocus value={newPerson.name} onChange={(e) => setNewPerson({ ...newPerson, name: e.target.value })} placeholder="Name" className={`${field} mt-0`} /><input data-testid="input-new-profile-color" type="color" value={newPerson.heart_color} onChange={(e) => setNewPerson({ ...newPerson, heart_color: e.target.value })} className="h-12 w-12 shrink-0 cursor-pointer rounded-xl border-0 bg-transparent" /><button data-testid="btn-save-profile" disabled={!newPerson.name.trim()} onClick={() => addPerson.mutate()} className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white text-[#2f3850] disabled:opacity-40"><Check size={18} /></button></div>}
+        {profile && <div className="mt-3 rounded-2xl bg-white/5 p-3"><div className="mb-2 text-xs text-slate-300">Heart color for {profile.name}</div><ColorPicker testId="input-profile-color" swatchSize={24} value={profile.heart_color} onChange={(c) => recolor(profile, c)} /></div>}
+        {newPerson && <div data-testid="new-profile-form" className="mt-2 flex items-center gap-2"><input data-testid="input-profile-name" autoFocus value={newPerson.name} onChange={(e) => setNewPerson({ ...newPerson, name: e.target.value })} placeholder="Name" className={`${field} mt-0`} /><Heart size={26} className="shrink-0" fill={newPerson.heart_color} stroke={newPerson.heart_color} /><button data-testid="btn-save-profile" disabled={!newPerson.name.trim()} onClick={() => addPerson.mutate()} className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white text-[#2f3850] disabled:opacity-40"><Check size={18} /></button></div>}
+        {newPerson && <div className="mt-2"><ColorPicker testId="input-new-profile-color" swatchSize={24} value={newPerson.heart_color} onChange={(c) => setNewPerson({ ...newPerson, heart_color: c })} /></div>}
       </div>
 
       <div><label className={lbl}>Location<input data-testid="input-mission-location" value={d.location} onChange={(e) => set({ location: e.target.value, latitude: null, longitude: null, place_id: "" })} placeholder="Address or place name" className={field} /></label>

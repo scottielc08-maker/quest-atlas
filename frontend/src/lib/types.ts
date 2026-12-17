@@ -52,6 +52,17 @@ export interface Mission {
   updated_at: string;
 }
 
+export interface CalendarEntry {
+  mission_id: string;
+  title: string;
+  at: string;
+  end: string | null;
+  all_day: boolean;
+  is_deadline: boolean;
+  category_id: string | null;
+  priority: string;
+}
+
 export interface MissionPhoto {
   photo: string;
 }

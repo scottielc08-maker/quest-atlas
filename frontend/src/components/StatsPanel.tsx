@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Hourglass, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import ColorPicker from "@/components/ColorPicker";
 import { Glyph, iconChoices } from "@/components/categoryIcons";
 import { apiDelete, apiPatch, apiPost } from "@/lib/api";
 import type { IconName, Stat } from "@/lib/types";
@@ -58,7 +59,6 @@ function TimerBar({ stat }: { stat: Stat }) {
 
 interface Draft { name: string; icon: IconName; color: string; timer_minutes: number }
 const blank: Draft = { name: "", icon: "zap", color: "#7fd6c2", timer_minutes: 20 };
-const colors = ["#e9a6c4", "#7fd6c2", "#b79cff", "#ffb35c", "#7cc4ff", "#f87171", "#facc15"];
 
 export default function StatsPanel({ stats, onClose }: { stats: Stat[]; onClose: () => void }) {
   const queryClient = useQueryClient();
@@ -75,7 +75,7 @@ export default function StatsPanel({ stats, onClose }: { stats: Stat[]; onClose:
       <div className="flex items-center justify-between"><h2 className="font-heading text-2xl font-black uppercase">{editing.id ? "Edit stat" : "New stat"}</h2><button data-testid="stat-editor-close" onClick={() => setEditing(null)} className="p-2 text-slate-300"><X size={20} /></button></div>
       <input data-testid="input-stat-name" value={d.name} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. Cardio" className="mt-4 h-12 rounded-xl border border-white/15 bg-white/10 px-3 text-base text-white outline-none focus:border-white/50" />
       <div className="mt-4 text-xs font-bold uppercase tracking-wider text-slate-300">Color</div>
-      <div className="mt-2 flex flex-wrap gap-2">{colors.map((c) => <button key={c} data-testid={`stat-color-${c.slice(1)}`} onClick={() => set({ color: c })} className={`h-9 w-9 rounded-full ${d.color === c ? "ring-2 ring-white ring-offset-2 ring-offset-[#3b4660]" : ""}`} style={{ backgroundColor: c }} />)}</div>
+      <div className="mt-2"><ColorPicker testId="stat-color" value={d.color} onChange={(color) => set({ color })} /></div>
       <div className="mt-4 text-xs font-bold uppercase tracking-wider text-slate-300">Icon</div>
       <div className="mt-2 grid grid-cols-6 gap-2">{iconChoices.map(({ value }) => <button key={value} data-testid={`stat-icon-${value}`} onClick={() => set({ icon: value })} className="grid h-10 place-items-center rounded-lg" style={d.icon === value ? { backgroundColor: d.color, color: "#141218" } : { backgroundColor: "#ffffff14", color: "#cbd5e1" }}><Glyph name={value} size={18} /></button>)}</div>
       <label className="mt-4 text-xs font-bold uppercase tracking-wider text-slate-300">Timer (minutes, 0 = no timer)<input data-testid="input-stat-timer" type="number" min={0} max={600} inputMode="numeric" value={d.timer_minutes} onChange={(e) => set({ timer_minutes: Math.max(0, Math.min(600, Number(e.target.value) || 0)) })} className="mt-2 h-12 w-full rounded-xl border border-white/15 bg-white/10 px-3 text-base text-white outline-none" /></label>
