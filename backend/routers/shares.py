@@ -1,6 +1,6 @@
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from clerk_auth import require_user
 from lib.db import db
 from lib.friends import alert_from_friend
+from lib.schedule import local_label
 from models.extras import Profile
 from models.missions import MissionCreate, Notification
 from models.shares import IncomingShare, SentShare, Share, ShareCreate, ShareMission, ShareRespond, ShareResult
@@ -152,3 +153,29 @@ async def sent_shares(user: CurrentUser):
                              created_at=s["created_at"], responded_at=s.get("responded_at"), friend_id=link["id"] if link else None,
                              recipient_name=link["name"] if link else "Former friend", recipient_color=link["color"] if link else "#64748b", recipient_icon=link["icon"] if link else "person"))
     return out
+
+
+async def remind_unanswered_invites() -> int:
+    """Cron: once per invite, nudge a friend who hasn't answered when the event is less than a day away.
+
+    Idempotent: `reminded_at` is claimed atomically before sending, so overlapping ticks never double-send.
+    """
+    now = datetime.now(timezone.utc)
+    sent = 0
+    due = await db.shares.find({"kind": "invite", "status": "pending", "reminded_at": None,
+                                "mission.due_date": {"$gt": now, "$lte": now + timedelta(hours=24)},
+                                "created_at": {"$lte": now - timedelta(hours=1)}}, {"_id": 0}).to_list(500)
+    for share in due:
+        claimed = await db.shares.update_one({"id": share["id"], "reminded_at": None, "status": "pending"}, {"$set": {"reminded_at": now}})
+        if claimed.modified_count == 0:
+            continue
+        link = await db.friends.find_one({"user_id": share["recipient_id"], "friend_user_id": share["sender_id"]}, {"_id": 0, "name": 1})
+        if not link:
+            continue  # unfriended since; nothing to remind
+        mission = share["mission"]
+        when_date, when_time = local_label(mission["due_date"], mission.get("timezone"), mission.get("all_day", False))
+        title = f"{link['name']} is still waiting on your answer"
+        body = f"{link['name']} invited you to {mission['title']} — {when_date}{'' if mission.get('all_day') else f' at {when_time}'}. Accept or deny?"
+        await _notify(share["recipient_id"], share["sender_id"], title, body, f"share-remind-{share['id']}", f"/?share={share['id']}", share["id"])
+        sent += 1
+    return sent

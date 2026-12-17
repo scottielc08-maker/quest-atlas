@@ -51,6 +51,7 @@ class Share(BaseModel):
     accepted_mission_id: str | None = None
     group_id: str | None = None
     source_mission_id: str | None = None
+    reminded_at: UtcDatetime | None = None  # the one "still waiting" nudge
     created_at: UtcDatetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     responded_at: UtcDatetime | None = None
 

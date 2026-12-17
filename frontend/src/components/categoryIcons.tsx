@@ -71,6 +71,14 @@ export function markerHtml(category: Category | undefined, selected: boolean) {
   return `<span class="vq-blip${selected ? " vq-blip--selected" : ""}" style="--blip-color:${color}">${inner}</span>`;
 }
 
+/** "Going together": up to 4 small dots in the colours of friends who accepted my invite, tucked on a pin's corner. */
+export function goingDotsHtml(colors: string[] | undefined) {
+  const safe = (colors ?? []).filter((c) => /^#[0-9a-f]{6}$/i.test(c));
+  if (!safe.length) return "";
+  const dots = safe.slice(0, 4).map((c) => `<i style="background:${c}"></i>`).join("");
+  return `<span class="vq-going" data-going="${safe.length}">${dots}${safe.length > 4 ? `<b>+${safe.length - 4}</b>` : ""}</span>`;
+}
+
 /** Saved places use a different blip: a white square with a dark bookmark, so they never read as missions. */
 export function placeMarkerHtml(color: string, ring: string | null) {
   const safe = (c: string | null) => (c && /^#[0-9a-f]{6}$/i.test(c) ? c : null);

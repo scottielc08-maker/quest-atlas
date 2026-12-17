@@ -1,7 +1,7 @@
 import maplibregl, { type StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useMemo, useRef } from "react";
-import { friendDotHtml, markerHtml, placeMarkerHtml } from "@/components/categoryIcons";
+import { friendDotHtml, goingDotsHtml, markerHtml, placeMarkerHtml } from "@/components/categoryIcons";
 import type { Category, Mission, Place, FriendLocation, IconName } from "@/lib/types";
 
 export type LatLng = [number, number];
@@ -24,6 +24,8 @@ interface MissionMapProps {
   /** Temporary pins for missions friends shared with me (pending accept/deny). */
   sharePins?: Array<{ id: string; latitude: number; longitude: number; color: string; icon: IconName; title: string }>;
   onSelectShare?: (shareId: string) => void;
+  /** Mission id -> colours of friends who accepted my invite to it. */
+  going?: Map<string, string[]>;
 }
 
 const FALLBACK: LatLng = [51.0447, -114.0719];
@@ -52,7 +54,7 @@ const STYLE: StyleSpecification = {
   ],
 };
 
-export default function MissionMap({ missions, places, placeRings, categories, selectedId, userPosition, focus, onSelect, onSelectPlace, onMapClick, friendLocations = [], onSelectFriend, sharePins = [], onSelectShare }: MissionMapProps) {
+export default function MissionMap({ missions, places, placeRings, categories, selectedId, userPosition, focus, onSelect, onSelectPlace, onMapClick, friendLocations = [], onSelectFriend, sharePins = [], onSelectShare, going }: MissionMapProps) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const markers = useRef<maplibregl.Marker[]>([]);
@@ -92,10 +94,10 @@ export default function MissionMap({ missions, places, placeRings, categories, s
       return new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(instance);
     };
     markers.current = [
-      ...places.map((p) => add(placeMarkerHtml(p.color, placeRings.get(p.id) ?? null), p.longitude, p.latitude, p.name, () => handlers.current.onSelectPlace(p.id), `map-place-${p.id}`)),
-      ...missions.filter((m) => m.latitude !== null && m.longitude !== null && !(m.place_id && places.some((p) => p.id === m.place_id))).map((m) => add(markerHtml(categoryById.get(m.category_id ?? ""), m.id === selectedId), m.longitude as number, m.latitude as number, m.title, () => handlers.current.onSelect(m.id), `map-marker-blip-${m.id}`)),
+      ...places.map((p) => add(placeMarkerHtml(p.color, placeRings.get(p.id) ?? null) + goingDotsHtml(missions.filter((m) => m.place_id === p.id).flatMap((m) => going?.get(m.id) ?? [])), p.longitude, p.latitude, p.name, () => handlers.current.onSelectPlace(p.id), `map-place-${p.id}`)),
+      ...missions.filter((m) => m.latitude !== null && m.longitude !== null && !(m.place_id && places.some((p) => p.id === m.place_id))).map((m) => add(markerHtml(categoryById.get(m.category_id ?? ""), m.id === selectedId) + goingDotsHtml(going?.get(m.id)), m.longitude as number, m.latitude as number, m.title, () => handlers.current.onSelect(m.id), `map-marker-blip-${m.id}`)),
     ];
-  }, [missions, places, placeRings, categoryById, selectedId]);
+  }, [missions, places, placeRings, categoryById, selectedId, going]);
 
   // Shared-with-me pins: sender's colour + icon inside a white glowing, pulsing ring until accepted or denied.
   useEffect(() => {

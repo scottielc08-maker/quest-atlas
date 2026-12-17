@@ -13,6 +13,8 @@ from lib.push import send_push
 from lib.schedule import local_label, occurrences
 from models.missions import Notification
 
+from routers.shares import remind_unanswered_invites
+
 router = APIRouter()
 INTERVAL_SECONDS = {"at_deadline": 0, "15m": 900, "1h": 3600, "6h": 21600, "1d": 86400, "3d": 259200, "1w": 604800}
 GRACE = 3600
@@ -96,4 +98,5 @@ async def reminder_cron(body: CronEnvelope, background_tasks: BackgroundTasks, a
         return {"accepted": True, "duplicate": True}
     await db.cron_runs.insert_one({"id": digest, "run_id": run_id, "created_at": datetime.now(timezone.utc)})
     background_tasks.add_task(_create_due_notifications)
+    background_tasks.add_task(remind_unanswered_invites)
     return {"accepted": True, "duplicate": False}
