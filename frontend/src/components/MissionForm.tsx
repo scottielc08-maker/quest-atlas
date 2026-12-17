@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { apiPatch, apiPost } from "@/lib/api";
 import { enablePush } from "@/lib/push";
 import ColorPicker from "@/components/ColorPicker";
+import BusyWarning from "@/components/BusyWarning";
 import { compressPhoto } from "@/components/MissionPhoto";
 import type { Category, Channel, Mission, Place, Priority, Profile, ReminderInterval, ScheduleType } from "@/lib/types";
 
@@ -78,10 +79,10 @@ const chip = (on: boolean) => `rounded-full px-3.5 py-2 text-sm font-semibold tr
 
 interface Props {
   draft: MissionDraft; setDraft: (d: MissionDraft) => void; categories: Category[]; profiles: Profile[]; places: Place[]; email: string; editing: boolean; pending: boolean;
-  pushReady: boolean; onClose: () => void; onSave: () => void; onOpenScanner: () => void;
+  pushReady: boolean; editingId?: string | null; onClose: () => void; onSave: () => void; onOpenScanner: () => void;
 }
 
-export default function MissionForm({ draft: d, setDraft, categories, profiles, places, email, editing, pending, pushReady, onClose, onSave, onOpenScanner }: Props) {
+export default function MissionForm({ draft: d, setDraft, categories, profiles, places, email, editing, pending, pushReady, editingId = null, onClose, onSave, onOpenScanner }: Props) {
   const queryClient = useQueryClient();
   const [newPerson, setNewPerson] = useState<{ name: string; heart_color: string } | null>(null);
   const set = (patch: Partial<MissionDraft>) => setDraft({ ...d, ...patch });
@@ -101,7 +102,7 @@ export default function MissionForm({ draft: d, setDraft, categories, profiles, 
   };
   const profile = profiles.find((p) => p.id === d.profile_id);
 
-  return <div data-testid="modal-mission-form" className="fixed inset-0 z-[1250] flex items-end justify-center bg-black/50 backdrop-blur-[2px] sm:items-center"><div className="vq-safe-bottom vq-pop flex max-h-[94dvh] w-full max-w-xl flex-col rounded-t-[28px] bg-gradient-to-b from-[#4a5675] to-[#3b4660] shadow-2xl sm:rounded-[28px]">
+  return <div data-testid="modal-mission-form" className="fixed inset-0 z-[1270] flex items-end justify-center bg-black/50 backdrop-blur-[2px] sm:items-center"><div className="vq-safe-bottom vq-pop flex max-h-[94dvh] w-full max-w-xl flex-col rounded-t-[28px] bg-gradient-to-b from-[#4a5675] to-[#3b4660] shadow-2xl sm:rounded-[28px]">
     <div className="flex items-center justify-between px-5 pb-2 pt-4"><div><div className="mx-auto mb-2 h-1 w-10 rounded-full bg-white/30 sm:hidden" /><h2 data-testid="mission-form-title" className="font-heading text-2xl font-black uppercase tracking-tight">{editing ? "Edit mission" : "New mission"}</h2><p data-testid="mission-form-required-note" className="text-xs text-slate-300">Just a title is enough — the rest is optional.</p></div><button data-testid="mission-form-close" onClick={onClose} className="grid h-10 w-10 place-items-center rounded-full bg-white/10 text-slate-200"><X size={18} /></button></div>
     <div className="flex-1 space-y-5 overflow-y-auto px-5 py-3">
       <label className={lbl}>Title *<input data-testid="input-mission-title" autoFocus value={d.title} onChange={(e) => set({ title: e.target.value })} placeholder="What's the mission?" className={field} /></label>
@@ -132,6 +133,7 @@ export default function MissionForm({ draft: d, setDraft, categories, profiles, 
       <div className="rounded-3xl bg-white/[.07] p-4">
         <div className="flex items-center justify-between gap-2"><span className={lbl}>When</span><div className="flex gap-1.5"><button data-testid="when-event" onClick={() => set({ is_deadline: false })} className={chip(!d.is_deadline)}>Event</button><button data-testid="when-deadline" onClick={() => set({ is_deadline: true, schedule_type: "single", end_time: "" })} className={chip(d.is_deadline)}>Deadline</button></div></div><p className="mt-1 text-xs text-slate-400">{d.is_deadline ? "A due-by date — stays a regular mission." : "Adding a date or time makes this an event."}</p>
         <label className="mt-2 block text-[11px] text-slate-300">Date<input data-testid="input-mission-date" type="date" value={d.date} onChange={(e) => set({ date: e.target.value })} className={`${field} text-sm`} /></label><div className="mt-2 grid grid-cols-2 gap-2"><label className="text-[11px] text-slate-300">{d.is_deadline ? "Due by (optional)" : "Start"}<input data-testid="input-mission-start" type="time" value={d.start_time} onChange={(e) => set({ start_time: e.target.value })} className={`${field} px-2 text-sm`} /></label>{!d.is_deadline && <label className="text-[11px] text-slate-300">End<input data-testid="input-mission-end" type="time" value={d.end_time} onChange={(e) => set({ end_time: e.target.value })} className={`${field} px-2 text-sm`} /></label>}</div>
+        {d.date && <BusyWarning date={d.date} start={d.start_time} end={d.is_deadline ? "" : d.end_time} excludeId={editingId} />}
         {isEvent && <>
           <div className="mt-3 flex gap-2">{(["single", "recurring", "multiple"] as ScheduleType[]).map((t) => <button key={t} data-testid={`schedule-${t}`} onClick={() => set({ schedule_type: t })} className={chip(d.schedule_type === t)}>{t === "single" ? "One time" : t === "recurring" ? "Repeats" : "Several dates"}</button>)}</div>
           {d.schedule_type === "recurring" && <div className="mt-3"><div className="flex gap-2">{(["weekly", "monthly"] as const).map((f) => <button key={f} data-testid={`recurrence-${f}`} onClick={() => set({ recurrence_freq: f })} className={chip(d.recurrence_freq === f)}>{f === "weekly" ? "Weekly" : "Monthly"}</button>)}</div>
